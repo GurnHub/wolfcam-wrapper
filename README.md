@@ -60,6 +60,7 @@ Screenshots show the built-in sample data.
 - Detects WolfcamQL, Quake Live (Steam) and ffmpeg where it can.
 - Checks that WolfcamQL has the Quake Live pak files and copies missing ones ("Sync paks").
 - Optional SteamCMD location, so WolfcamQL can download Steam Workshop maps a demo needs.
+- Colour themes based on popular editor palettes: Monokai, Dracula, Gruvbox (dark and light), Nord, One Dark, Tokyo Night, Catppuccin Mocha, Solarized (dark and light), and the default.
 
 ## Requirements
 

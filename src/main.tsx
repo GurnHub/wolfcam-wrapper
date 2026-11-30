@@ -2,7 +2,10 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import { ErrorBoundary, recordError } from "./components/ErrorBoundary";
+import { applyCachedTheme } from "./lib/themes";
 import "./styles.css";
+
+applyCachedTheme();
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>

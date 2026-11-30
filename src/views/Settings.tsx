@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Button, Field } from "../components/ui";
 import { backend, invoke } from "../lib/backend";
 import { useStore, type Settings } from "../lib/store";
+import { THEMES } from "../lib/themes";
 
 function PathField(props: {
   label: string;
@@ -97,6 +98,36 @@ export function SettingsView() {
           <PathField label="WolfcamQL executable" kind="file" value={settings.wolfcamExe} onChange={(v) => set({ wolfcamExe: v })} suggestions={detected?.wolfcamExe} placeholder="wolfcamql.exe" hint="Wolfcam Wrapper starts your existing WolfcamQL; it does not include or change it." />
           <PathField label="Quake Live folder" kind="folder" value={settings.qlPath} onChange={(v) => set({ qlPath: v })} suggestions={detected?.quakeLive} placeholder="…/steamapps/common/Quake Live" hint="Only used to copy the game's pak files into WolfcamQL (Sync paks)." />
           <PathField label="WolfcamQL home folder" kind="folder" value={settings.wolfcamHome} onChange={(v) => set({ wolfcamHome: v })} placeholder={detected?.wolfcamHome || "default"} hint="Where WolfcamQL keeps configs, videos and cameras. Leave empty for the default." />
+        </div>
+      </section>
+
+      <section className="card">
+        <h3>Appearance</h3>
+        <p className="muted small">Colour theme, based on popular editor palettes.</p>
+        <div className="theme-grid" role="radiogroup" aria-label="Colour theme">
+          {THEMES.map((t) => {
+            const c = t.colors;
+            const active = (settings.theme || "default") === t.id;
+            return (
+              <button key={t.id} type="button" role="radio" aria-checked={active} className={"theme-card" + (active ? " is-active" : "")} onClick={() => set({ theme: t.id }, false)}>
+                <div className="theme-preview" aria-hidden>
+                  <div style={{ background: c.panel }}>
+                    <i style={{ background: c.accent, width: "80%" }} />
+                    <i style={{ background: c.muted, width: "60%" }} />
+                    <i style={{ background: c.muted, width: "70%" }} />
+                  </div>
+                  <div style={{ background: c.bg }}>
+                    <i style={{ background: c.text, width: "70%" }} />
+                    <i style={{ background: c.line, width: "90%" }} />
+                    <div className="swatches">
+                      {[c.accent, c.ok, c.bad, c.info, c.teamBlue].map((col, i) => <i key={i} style={{ background: col }} />)}
+                    </div>
+                  </div>
+                </div>
+                <span>{t.name}{t.light ? " (light)" : ""}</span>
+              </button>
+            );
+          })}
         </div>
       </section>
 

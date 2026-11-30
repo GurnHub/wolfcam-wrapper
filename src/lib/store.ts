@@ -6,6 +6,7 @@ import {
 } from "./backend";
 import { baseName, safeName, stripExt, uid } from "./format";
 import { WRAPPER_DEFAULTS } from "./cvars";
+import { applyTheme } from "./themes";
 import { bindCommands, normalizeBinds, WRAPPER_LAYOUT, type BindMap } from "./keys";
 import {
   captureCvars, defaultCapturePresets, defaultEncodePresets, encodeArgs, parseCvarLines, videoArgs,
@@ -39,6 +40,8 @@ export interface Settings {
   viewWidth: number;
   viewHeight: number;
   setupDone: boolean;
+  /** Colour theme id from src/lib/themes.ts. */
+  theme: string;
 }
 
 export interface Profile {
@@ -89,7 +92,7 @@ const defaultSettings: Settings = {
   wolfcamExe: "", wolfcamHome: "", qlPath: "", demoDirs: [], outputDir: "", ffmpegPath: "", extraArgs: "",
   clipLeadIn: 5, clipLeadOut: 3, capturePreRoll: 3, deleteSource: false, encodeLive: false, steamcmdPath: "",
   activeProfile: "viewing", capturePreset: "hq1080", encodePreset: "h264",
-  viewFullscreen: false, viewWidth: 1600, viewHeight: 900, setupDone: false,
+  viewFullscreen: false, viewWidth: 1600, viewHeight: 900, setupDone: false, theme: "default",
 };
 
 /** The profiles Wolfcam Wrapper ships with; "Restore defaults" puts these back. */
@@ -331,6 +334,7 @@ export const useStore = create<State>((set, get) => ({
       load<Partial<GameForm>>("games", {}),
     ]);
     const s: Settings = { ...defaultSettings, ...settings };
+    applyTheme(s.theme);
     const detected = await invoke<Detected>("detect_paths").catch(() => null);
     if (detected && !s.setupDone) {
       // First start: adopt whatever could be found; the Settings view shows it for review.
@@ -403,6 +407,7 @@ export const useStore = create<State>((set, get) => ({
 
   updateSettings(patch) {
     const settings = { ...get().settings, ...patch };
+    if (patch.theme) applyTheme(patch.theme);
     set({ settings });
     persist("settings", settings);
   },
