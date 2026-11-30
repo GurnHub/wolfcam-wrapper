@@ -218,7 +218,7 @@ interface State {
   setSelected(paths: string[]): void;
   setMeta(path: string, patch: DemoMeta): void;
 
-  /** Opens a demo in WolfcamQL, optionally at a server time and following a player. Wolfcam Wrapper does not control it after that. */
+  /** Opens a demo in WolfcamQL, optionally at a server time and following a player. A WolfcamQL that is already open is reused. */
   play(path: string, opts?: { startTime?: number; pov?: number | null }): Promise<void>;
   restoreDefaultProfiles(): void;
   /** Closes the WolfcamQL that Wolfcam Wrapper opened. */
@@ -486,8 +486,8 @@ export const useStore = create<State>((set, get) => ({
     };
     try {
       set({ wolfcam: { running: true, demo: path } });
-      await invoke("launch", { spec });
-      get().toast("info", `Opening ${baseName(path)} in WolfcamQL`);
+      const r = await invoke<{ pid: number; reused: boolean }>("launch", { spec });
+      get().toast("info", r.reused ? `Loading ${baseName(path)} in the open WolfcamQL` : `Opening ${baseName(path)} in WolfcamQL`);
     } catch (e) {
       set({ wolfcam: { running: false } });
       get().toast("error", String(e));

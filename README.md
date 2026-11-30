@@ -2,7 +2,7 @@
 
 A demo library and highlight finder for [WolfcamQL](https://github.com/brugal/wolfcamql), the Quake Live / Quake 3 demo player. It reads your demos directly, so you can browse them, find the frags, last-man-alive rounds and best games in them, open any moment in WolfcamQL, and render clips. It also edits WolfcamQL's settings and key binds.
 
-Wolfcam Wrapper does not include or modify WolfcamQL, and it does not remote-control it. It starts the WolfcamQL you already have at the moment you picked, following the player you picked, and leaves the rest to you. Clips are rendered by starting WolfcamQL once per clip with a script that records the clip and quits.
+Wolfcam Wrapper does not include or modify WolfcamQL, and it does not remote-control it. It opens the WolfcamQL you already have at the moment you picked, following the player you picked, and leaves the rest to you; the next demo you pick is loaded into the same WolfcamQL. Clips are rendered by starting WolfcamQL once per clip with a script that records the clip and quits.
 
 Built with [Tauri 2](https://tauri.app) (Rust backend, React + TypeScript UI). Runs on Windows and Linux. It was called WolfDeck up to 0.1.0-alpha.3.
 
@@ -98,13 +98,14 @@ Everything Wolfcam Wrapper writes goes into a `wolfcam-wrapper` folder inside Wo
 - The command line only carries the home path, the demo and two `exec`s (the engine limits it to 1023 characters). The config profile and capture settings go into `wolfcam-wrapper/pre.cfg`, executed before the demo loads.
 - Start-up commands (the seek to the chosen moment, the player to follow, the key binds, a profile's extra commands) go into `wolfcam-wrapper/start.cfg`. `wolfcam-wrapper/session.cfg` waits for the demo to load before running it: with Quake Live `.dm_91` demos, WolfcamQL first checks the demo's Steam Workshop items, and commands run before that are lost.
 - Renders record a clip with the engine's own timed commands (`seekservertime`, `at <time> video …`, `at <time> stopvideo`, `at <time> quit`), using demo server times from Wolfcam Wrapper's parser, and follow the engine's progress in its console log (`logfile 2`).
-- Opening another demo closes the WolfcamQL that Wolfcam Wrapper opened before. Closing Wolfcam Wrapper leaves WolfcamQL open.
+- Opening another demo while that WolfcamQL is still open loads it into the same WolfcamQL. The commands go into a small cfg file listed in `wolfcam-wrapper/cmd.cfg` (guarded so it runs once), and WolfcamQL is told to run it: on Linux through its command pipe (`com_pipefile`), on Windows, which has no such pipe, by posting a press of F13 to its window, a key bound to `execq wolfcam-wrapper/cmd.cfg`. If WolfcamQL does not confirm within a few seconds (key binds do not run while its console or a menu is open), it is closed and started again.
+- Closing WolfcamQL from Wolfcam Wrapper asks it to quit, then closes its window, so it exits normally and saves its config. Only if it still runs is it ended, and the PID file it leaves is removed, so the next start does not offer "safe" video settings. Closing Wolfcam Wrapper leaves WolfcamQL open.
 
 ## Status and testing
 
 - The Rust backend has unit tests, including the round, last-man-alive and scoreboard decoding, plus parser tests against an excerpt of a real Quake Live demo. Rounds, winners, last-man-alive moments and scoreboards were checked against the server's own round results and statistics in real Clan Arena and Duel `.dm_91` demos.
-- `src-tauri/tests/engine.rs` runs a real WolfcamQL: opening a demo at a time and following a player (also with `.dm_91` demos), a custom HUD from the profile, key binds (applied at launch, triggered by a real key press, read back from the engine's config), capture and ffmpeg encode, slow-motion and encode-while-recording renders, and a clip that runs past the end of the demo. It was run on Linux against WolfcamQL 12.7test53 built from source. It is skipped unless the `WOLFCAM_WRAPPER_TEST_*` variables described in that file are set.
-- Not yet verified: the Windows app against a real WolfcamQL, and `.dm_90` demos (the field tables follow the WolfcamQL source, but no sample demos were available).
+- `src-tauri/tests/engine.rs` runs a real WolfcamQL: opening a demo at a time and following a player (also with `.dm_91` demos), loading the next demo into the same WolfcamQL and closing it normally (no PID file left), restarting it when it cannot be reached, a custom HUD from the profile, key binds (applied at launch, triggered by a real key press, read back from the engine's config), capture and ffmpeg encode, slow-motion and encode-while-recording renders, and a clip that runs past the end of the demo. It was run on Linux against WolfcamQL 12.7test53 built from source. It is skipped unless the `WOLFCAM_WRAPPER_TEST_*` variables described in that file are set.
+- Not yet verified: the Windows app against a real WolfcamQL, including the F13 key press that loads the next demo there (when it does not get through, WolfcamQL is restarted instead), and `.dm_90` demos (the field tables follow the WolfcamQL source, but no sample demos were available).
 
 ## Licence
 

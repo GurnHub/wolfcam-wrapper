@@ -2,7 +2,7 @@
 //! that seeks, records between two server times and quits; the result can
 //! then be encoded with ffmpeg.
 
-use crate::session::{game_home, spawn, LaunchSpec, LogTail, Sink};
+use crate::session::{game_home, remove_pid_file, spawn, LaunchSpec, LogTail, Sink};
 use serde::Deserialize;
 use serde_json::json;
 use std::io::{BufRead, BufReader};
@@ -339,6 +339,7 @@ fn run_job(job: &RenderJob, base: &RenderBase, sink: &dyn Sink, cancel: &AtomicB
         if cancel.load(Ordering::Relaxed) {
             let _ = child.kill();
             let _ = child.wait();
+            remove_pid_file(&base.home);
             return Err("cancelled".into());
         }
         if checked.elapsed() >= Duration::from_secs(2) {
@@ -351,6 +352,7 @@ fn run_job(job: &RenderJob, base: &RenderBase, sink: &dyn Sink, cancel: &AtomicB
             if last_activity.elapsed() >= STALL_TIMEOUT {
                 let _ = child.kill();
                 let _ = child.wait();
+                remove_pid_file(&base.home);
                 return Err(format!(
                     "WolfcamQL stopped making progress for {} minutes and was stopped. {}",
                     STALL_TIMEOUT.as_secs() / 60,

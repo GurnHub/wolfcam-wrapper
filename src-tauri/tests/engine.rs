@@ -328,3 +328,69 @@ fn launch_starts_at_requested_time() {
     assert!(!session.is_running());
     let _ = sink.last_state();
 }
+
+/// Opening a second demo while WolfcamQL is open loads it into the same process,
+/// at the requested time and following the requested player. Closing it from
+/// Wolfcam Wrapper lets it exit normally, so it removes its PID file and the next
+/// start does not offer safe mode. When the open engine cannot be reached, it is
+/// closed and started again.
+#[test]
+fn one_instance_switches_demos_and_closes_cleanly() {
+    let Some(e) = env() else {
+        eprintln!("skipped: WOLFCAM_WRAPPER_TEST_* not set");
+        return;
+    };
+    // A second demo (WOLFCAM_WRAPPER_TEST_DEMO2, optional) is loaded next; otherwise a later moment of the first.
+    let demo2 = std::env::var("WOLFCAM_WRAPPER_TEST_DEMO2").unwrap_or_else(|_| e.demo.clone());
+    let info = wolfcam_wrapper_lib::demo::parse_file(std::path::Path::new(&e.demo)).unwrap();
+    let info2 = wolfcam_wrapper_lib::demo::parse_file(std::path::Path::new(&demo2)).unwrap();
+    let kills: Vec<_> = info.kills.iter().filter(|k| !k.own_goal).collect();
+    let kills2: Vec<_> = info2.kills.iter().filter(|k| !k.own_goal).collect();
+    let (first, second) = (kills[kills.len() / 3], kills2[kills2.len() - 1]);
+    let pid_file = std::path::Path::new(&e.home).join("wolfcam-ql/wolfcamql.pid");
+    let spec_at = |demo: &str, k: &wolfcam_wrapper_lib::demo::parser::Kill, tag: &str| {
+        let t = k.server_time - 3000;
+        LaunchSpec {
+            exe: e.exe.clone(),
+            home: e.home.clone(),
+            cvars: small_window(),
+            demo: Some(demo.to_string()),
+            config: format!("{}\nseekservertime {t}\nat {} echo {tag}\nat {} servertime\nat {} follow\n", wolfcam_wrapper_lib::render::follow_line(k.killer), t + 800, t + 1000, t + 1000),
+            extra_args: e.args.clone(),
+            path_prepend: Vec::new(),
+        }
+    };
+    let session = Arc::new(Session::default());
+    let sink = Arc::new(Collect::default());
+    let a = session.launch(spec_at(&e.demo, first, "WCW_TEST_FIRST"), sink.clone()).unwrap();
+    assert!(!a.reused);
+    wait_for("first demo playing", 60, || log_count(&e.home, "WCW_TEST_FIRST") > 0);
+    assert!(pid_file.exists(), "WolfcamQL keeps a PID file while it runs");
+
+    // The second demo goes into the same process.
+    let before = logged_times(&e.home).len();
+    let b = session.launch(spec_at(&demo2, second, "WCW_TEST_SECOND"), sink.clone()).unwrap();
+    assert!(b.reused, "the open WolfcamQL is reused");
+    assert_eq!(a.pid, b.pid);
+    wait_for("second demo playing", 60, || log_count(&e.home, "WCW_TEST_SECOND") > 0);
+    wait_for("server time report", 20, || logged_times(&e.home).len() > before);
+    let got = logged_times(&e.home)[before];
+    let target = (second.server_time - 3000) as f64;
+    assert!(got >= target && got < target + 3000.0, "second demo at {got}, wanted {target}");
+    let following = format!("currently following [{}]", second.killer);
+    wait_for("follow report", 20, || log_text(&e.home).matches(&following).count() >= 1);
+    let loaded = format!("cgame: load map maps/{}.bsp", info2.map);
+    assert!(log_text(&e.home).to_lowercase().contains(&loaded.to_lowercase()), "the second demo's map was not loaded: {loaded}");
+
+    // An engine that cannot be reached any more is closed and started again.
+    let pipe = std::path::Path::new(&e.home).join("wolfcam-ql").join(wolfcam_wrapper_lib::session::PIPE_NAME);
+    std::fs::remove_file(&pipe).unwrap();
+    let c = session.launch(spec_at(&e.demo, first, "WCW_TEST_THIRD"), sink.clone()).unwrap();
+    assert!(!c.reused && c.pid != a.pid, "{c:?}");
+    wait_for("restarted demo playing", 60, || log_count(&e.home, "WCW_TEST_THIRD") > 0);
+
+    // Closing from Wolfcam Wrapper is a normal exit: no PID file left for a safe-mode prompt.
+    session.stop();
+    assert!(!session.is_running());
+    assert!(!pid_file.exists(), "a normal exit removes the PID file");
+}

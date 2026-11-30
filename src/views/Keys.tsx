@@ -93,6 +93,7 @@ function CaptureDialog({ target, binds, onPick, onClose }: { target: Target; bin
           <span className="field-hint">Several commands can be separated with semicolons. Quotes are not possible inside a bind.</span>
         </label>
       )}
+      {key === "F13" && <p className="notice">On Windows, Wolfcam Wrapper uses F13 to load the next demo into the open WolfcamQL, so a bind on F13 is replaced there.</p>}
       {taken && <p className="notice">{prettyKey(key!)} is currently bound to "{describe(current!)}". Assigning it here replaces that.</p>}
     </Modal>
   );

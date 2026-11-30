@@ -257,7 +257,7 @@ fn demo_move(paths: Vec<String>, dir: String) -> Result<u32, String> {
 }
 
 #[tauri::command(async)]
-fn launch(app: AppHandle, state: State<Backend>, spec: session::LaunchSpec) -> Result<u32, String> {
+fn launch(app: AppHandle, state: State<Backend>, spec: session::LaunchSpec) -> Result<session::Launched, String> {
     if state.render_running.load(Ordering::Relaxed) {
         return Err("a render is in progress".into());
     }

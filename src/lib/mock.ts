@@ -171,6 +171,7 @@ export function createMockBackend(): Backend {
     /* storage unavailable: start empty */
   }
   let cancelled = false;
+  let wolfcamOpen = false;
   const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
   async function render(jobs: RenderJob[]) {
@@ -261,10 +262,15 @@ export function createMockBackend(): Backend {
     demo_move: (a) => (a.paths as string[]).length,
     launch: (a) => {
       const spec = a.spec as { demo: string };
+      const reused = wolfcamOpen;
+      wolfcamOpen = true;
       emit("wolfcam-state", { running: true, pid: 4242, demo: spec.demo });
-      return 4242;
+      return { pid: 4242, reused };
     },
-    stop_wolfcam: () => emit("wolfcam-state", { running: false, exitCode: 0 }),
+    stop_wolfcam: () => {
+      wolfcamOpen = false;
+      emit("wolfcam-state", { running: false, exitCode: 0 });
+    },
     wolfcam_running: () => false,
     start_render: (a) => {
       cancelled = false;
