@@ -440,3 +440,4 @@ input.short { width: 76px !important; flex: none !important; }
 .range.is-disabled { pointer-events: none; }
 .plain-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .detail-body > h4:first-of-type { margin-top: 4px; }
+.profile-note { margin: 8px 14px 0; }

@@ -44,12 +44,14 @@ Screenshots show the built-in sample data.
 - Shows the capture size per minute and the free disk space, and warns when a batch will not fit.
 
 **Config**
-- Profiles (for example "Viewing" and "Movie") made of typed settings: view, HUD, frag messages, players, effects, overlays, graphics, audio, plus free-form extra commands. The profile in use is applied each time a demo is opened or a clip rendered.
+- Profiles made of typed settings, about 200 of WolfcamQL's documented ones: view, demo playback (smoothing, sound and animations at slow motion, seeking), HUD, frag messages, players (models, colours, markers, wall hack), effects (rails, lightning, shotgun, marks, dust), overlays, graphics (sky, fog, weather, teleporter flash), audio (announcer, beeps), plus free-form extra commands. The profile in use is applied each time a demo is opened or a clip rendered.
+- Built-in profiles: **Viewing** (sets nothing: your own WolfcamQL config as it is), **WolfcamQL defaults** (every setting in the editor at WolfcamQL's own default, as on a fresh install), **Movie (clean)** and **Movie (with HUD)**.
 - HUD chooser: Quake Live HUD, compact HUD, Quake 3 HUD, or a custom `.menu` file. Position of the watched player's name.
 - Frag message editor with the token reference (`%v`, `%k`, `%i` ...), position, scale, colour and display time.
 - Settings the engine only applies after `vid_restart` are marked; opening a demo or rendering does the restart when needed.
 - A profile only sets what you tell it to; everything else stays as it is in your own WolfcamQL config. The one exception is the demo taker's field of view (`cg_useDemoFov`), which is set to "ignore" unless a profile chooses otherwise, so the free camera does not zoom with the player.
 - **Restore default profiles**, reset a single built-in profile, export a profile as a `.cfg` file.
+- Your own WolfcamQL config stays unchanged by default: WolfcamQL is started with `com_autoWriteConfig 0`, so the profile and key map only apply while Wolfcam Wrapper has it open (Settings → "Keep my WolfcamQL config unchanged"; changes made inside WolfcamQL then are not saved either, unless you type `writeconfig q3config.cfg`).
 
 **Keys**
 - Shows every WolfcamQL key bind as an action with its keys: playback, speed, view, free camera movement, camera points, recording and loop, plus binds to any other console command.

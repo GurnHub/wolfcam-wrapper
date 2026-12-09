@@ -106,6 +106,14 @@ function HudChooser({ profile, onChange }: { profile: Profile; onChange: (values
   );
 }
 
+/** What the built-in profiles are for. */
+const PROFILE_NOTES: Record<string, string> = {
+  viewing: "Sets nothing: WolfcamQL runs with your own config exactly as it is.",
+  "wolfcam-defaults": "Every setting in this editor at WolfcamQL's own default, as on a fresh install, whatever your own WolfcamQL config says. Handy to see a demo the standard way, or as a clean starting point for a profile of your own (duplicate it).",
+  movie: "No HUD, full texture detail, no FPS, speed or lagometer: clean footage.",
+  "movie-hud": "Keeps the HUD but hides the FPS counter, speed meter, lagometer and attacker portrait.",
+};
+
 const NAME_CVARS = ["cg_drawFollowing", "cg_drawFollowingX", "cg_drawFollowingY", "cg_drawFollowingAlign"];
 
 /** Position of the watched player's name on the HUD. */
@@ -114,6 +122,7 @@ function NameChooser({ profile, onChange }: { profile: Profile; onChange: (value
   const current =
     v.cg_drawFollowing === undefined ? "unset"
     : v.cg_drawFollowing === "0" ? "hidden"
+    : v.cg_drawFollowing === "1" && v.cg_drawFollowingX === "320" && v.cg_drawFollowingY === "50" && v.cg_drawFollowingAlign === "1" ? "wolfcam"
     : NAME_POSITIONS.find((p) => String(p.x) === v.cg_drawFollowingX && String(p.y) === v.cg_drawFollowingY && String(p.align) === v.cg_drawFollowingAlign)?.id ?? "custom";
   const choose = (id: string) => {
     const values = { ...profile.values };
@@ -129,6 +138,7 @@ function NameChooser({ profile, onChange }: { profile: Profile; onChange: (value
       </div>
       <select value={current} onChange={(e) => choose(e.target.value)} aria-label="Watched player's name position">
         <option value="unset">Not set by this profile</option>
+        <option value="wolfcam">WolfcamQL default (top centre, only for other players)</option>
         {NAME_POSITIONS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
         <option value="hidden">Hidden</option>
         {current === "custom" && <option value="custom">Custom position</option>}
@@ -212,7 +222,7 @@ export function ConfigView() {
         <Button
           small
           disabled={!builtInChanged}
-          title="Put the built-in profiles (Viewing, Movie (clean), Movie (with HUD)) back to how they shipped. Profiles you created are kept."
+          title="Put the built-in profiles (Viewing, WolfcamQL defaults, Movie (clean), Movie (with HUD)) back to how they shipped. Profiles you created are kept."
           onClick={() => {
             if (!confirm("Reset the built-in profiles to their original settings? Your own profiles are not touched.")) return;
             restoreDefaultProfiles();
@@ -222,7 +232,7 @@ export function ConfigView() {
           <RotateCcw size={13} /> Restore default profiles
         </Button>
         <p className="muted small">
-          A profile is the set of WolfcamQL settings Wolfcam Wrapper applies when it starts a demo or a render. Anything a profile does not set stays as it is in your own WolfcamQL config.
+          A profile is the set of WolfcamQL settings Wolfcam Wrapper applies when it opens a demo or renders. Anything a profile does not set stays as it is in your own WolfcamQL config.
         </p>
       </aside>
 
@@ -274,6 +284,7 @@ export function ConfigView() {
           <Toggle checked={onlySet} onChange={setOnlySet} label={`Only what this profile sets (${setCount})`} />
           <span className="muted small toolbar-note"><span className="badge-restart">vid_restart</span> needs a video restart to apply; starting a demo or render from Wolfcam Wrapper does that automatically.</span>
         </div>
+        {PROFILE_NOTES[profile.id] && <p className="notice profile-note">{PROFILE_NOTES[profile.id]}</p>}
 
         <div className="config-scroll">
           {!query && !onlySet && (

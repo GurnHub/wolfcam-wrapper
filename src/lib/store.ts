@@ -5,7 +5,7 @@ import {
   type WolfcamState,
 } from "./backend";
 import { baseName, safeName, stripExt, uid } from "./format";
-import { WRAPPER_DEFAULTS } from "./cvars";
+import { WRAPPER_DEFAULTS, wolfcamDefaultValues } from "./cvars";
 import { applyTheme } from "./themes";
 import { bindCommands, normalizeBinds, WRAPPER_LAYOUT, type BindMap } from "./keys";
 import {
@@ -46,6 +46,10 @@ export interface Settings {
   setupDone: boolean;
   /** Colour theme id from src/lib/themes.ts. */
   theme: string;
+  /** Start WolfcamQL with com_autoWriteConfig 0, so profile settings and key maps are not saved into its own config. */
+  protectConfig: boolean;
+  /** Built-in profiles already offered; a built-in profile added in an update is added once. */
+  knownProfiles?: string[];
 }
 
 export interface Profile {
@@ -96,12 +100,13 @@ const defaultSettings: Settings = {
   wolfcamExe: "", wolfcamHome: "", qlPath: "", demoDirs: [], outputDir: "", ffmpegPath: "", extraArgs: "",
   clipLeadIn: 5, clipLeadOut: 3, capturePreRoll: 3, deleteSource: false, encodeLive: false, steamcmdPath: "",
   activeProfile: "viewing", capturePreset: "1080p60", customFps: 90, render: defaultRenderEffects, encodePreset: "h264",
-  viewFullscreen: false, viewWidth: 1600, viewHeight: 900, setupDone: false, theme: "default",
+  viewFullscreen: false, viewWidth: 1600, viewHeight: 900, setupDone: false, theme: "default", protectConfig: true,
 };
 
 /** The profiles Wolfcam Wrapper ships with; "Restore defaults" puts these back. */
 export const defaultProfiles: Profile[] = [
   { id: "viewing", name: "Viewing", values: {}, extra: "" },
+  { id: "wolfcam-defaults", name: "WolfcamQL defaults", values: wolfcamDefaultValues(), extra: "" },
   {
     id: "movie", name: "Movie (clean)", extra: "",
     values: { cg_draw2D: "0", cg_drawGun: "1", cg_drawFPS: "0", cg_drawSpeed: "0", cg_lagometer: "0", r_picmip: "0", cg_gibs: "15", cg_marks: "1" },
@@ -276,6 +281,13 @@ function splitArgs(s: string): string[] {
   return s.match(/"[^"]*"|\S+/g)?.map((a) => a.replace(/^"(.*)"$/, "$1")) ?? [];
 }
 
+/** Extra engine arguments for every start: the user's own, after the config protection. */
+function engineArgs(s: Settings): string[] {
+  // WolfcamQL writes q3config.cfg whenever an archived setting changes; with 0 it leaves it alone,
+  // so profile settings and key maps stay out of the user's own config.
+  return [...(s.protectConfig ? ["+set", "com_autoWriteConfig", "0"] : []), ...splitArgs(s.extraArgs)];
+}
+
 /** A profile's cvar values, plus the settings Wolfcam Wrapper always sends when the profile leaves them unset. */
 function profileValues(p: Profile | undefined): Record<string, string> {
   return { ...WRAPPER_DEFAULTS, ...(p?.values ?? {}) };
@@ -343,6 +355,18 @@ export const useStore = create<State>((set, get) => ({
     if (loaded.blur && !settings.render) s.render = { ...s.render, ...loaded.blur };
     s.capturePreset = loaded.selected;
     applyTheme(s.theme);
+    // Built-in profiles added by an update appear once; one the user deleted stays deleted.
+    const known = s.knownProfiles ?? ["viewing", "movie", "movie-hud"];
+    const added = defaultProfiles.filter((d) => !known.includes(d.id) && !profiles.some((p) => p.id === d.id));
+    if (added.length) {
+      const at = profiles.findIndex((p) => p.id === "viewing") + 1;
+      profiles.splice(at, 0, ...added.map((p) => ({ ...p, values: { ...p.values } })));
+      persist("profiles", profiles);
+    }
+    if (!s.knownProfiles || s.knownProfiles.length !== defaultProfiles.length) {
+      s.knownProfiles = defaultProfiles.map((d) => d.id);
+      persist("settings", s);
+    }
     const detected = await invoke<Detected>("detect_paths").catch(() => null);
     if (detected && !s.setupDone) {
       // First start: adopt whatever could be found; the Settings view shows it for review.
@@ -495,7 +519,7 @@ export const useStore = create<State>((set, get) => ({
       ],
       demo: path,
       config,
-      extraArgs: splitArgs(s.extraArgs),
+      extraArgs: engineArgs(s),
     };
     try {
       set({ wolfcam: { running: true, demo: path } });
@@ -606,7 +630,7 @@ export const useStore = create<State>((set, get) => ({
       clips: clips.map((c) => (ids.includes(c.id) ? { ...c, render: { id: c.id, status: "queued", progress: 0, message: "Queued" } } : c)),
     });
     try {
-      await invoke("start_render", { jobs, base: { exe: s.wolfcamExe, home: s.wolfcamHome, extraArgs: splitArgs(s.extraArgs) } });
+      await invoke("start_render", { jobs, base: { exe: s.wolfcamExe, home: s.wolfcamHome, extraArgs: engineArgs(s) } });
     } catch (e) {
       set({ rendering: false });
       get().toast("error", String(e));

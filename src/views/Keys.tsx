@@ -175,7 +175,7 @@ export function KeysView() {
       <div className="keys-scroll">
         {keys.enabled ? (
           <p className="notice">
-            Each time Wolfcam Wrapper starts WolfcamQL it clears WolfcamQL's binds and sets the ones listed here, so this list is the whole keyboard. WolfcamQL then saves them in its own config as well.
+            Each time Wolfcam Wrapper opens a demo it clears WolfcamQL's binds and sets the ones listed here, so this list is the whole keyboard. Unless "Keep my WolfcamQL config unchanged" is off in Settings, your own WolfcamQL config keeps its binds.
           </p>
         ) : (
           <p className="notice">

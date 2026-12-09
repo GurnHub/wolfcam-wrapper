@@ -1,6 +1,6 @@
 import { Check, FolderPlus, RefreshCw, TriangleAlert, X } from "lucide-react";
 import { useState } from "react";
-import { Button, Field } from "../components/ui";
+import { Button, Field, Toggle } from "../components/ui";
 import { backend, invoke } from "../lib/backend";
 import { useStore, type Settings } from "../lib/store";
 import { THEMES } from "../lib/themes";
@@ -203,6 +203,14 @@ export function SettingsView() {
           <Field label="Extra WolfcamQL arguments" hint="Added to every launch, e.g. +set r_forceMap campgrounds" wide>
             <input value={settings.extraArgs} onChange={(e) => set({ extraArgs: e.target.value }, false)} spellCheck={false} />
           </Field>
+          <div className="field field-wide">
+            <Toggle checked={settings.protectConfig} onChange={(v) => set({ protectConfig: v }, false)} label="Keep my WolfcamQL config unchanged" />
+            <span className="muted small">
+              {settings.protectConfig
+                ? "The config profile and key map only apply while Wolfcam Wrapper has WolfcamQL open; your own q3config.cfg is not touched. Changes you make inside WolfcamQL in that time are not saved either (type writeconfig q3config.cfg in its console to save them)."
+                : "WolfcamQL saves whatever is set while it runs, including the config profile and key map, into your own q3config.cfg, so they stay when you start WolfcamQL yourself."}
+            </span>
+          </div>
         </div>
       </section>
     </div>

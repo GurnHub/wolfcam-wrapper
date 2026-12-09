@@ -402,3 +402,36 @@ fn one_instance_switches_demos_and_closes_cleanly() {
     assert!(!session.is_running());
     assert!(!pid_file.exists(), "a normal exit removes the PID file");
 }
+
+/// With "Keep my WolfcamQL config unchanged" (com_autoWriteConfig 0), settings a profile
+/// applies are not saved into the user's own q3config.cfg; without it they are.
+#[test]
+fn profile_settings_stay_out_of_the_users_config_when_protected() {
+    let Some(e) = env() else {
+        eprintln!("skipped: WOLFCAM_WRAPPER_TEST_* not set");
+        return;
+    };
+    let q3config = std::path::Path::new(&e.home).join("wolfcam-ql/q3config.cfg");
+    let saved_fps = || -> Option<String> {
+        let text = std::fs::read_to_string(&q3config).ok()?;
+        text.lines().find_map(|l| l.strip_prefix("seta cg_drawFPS ").map(|v| v.trim().trim_matches('"').to_string()))
+    };
+    for protect in [true, false] {
+        std::fs::create_dir_all(q3config.parent().unwrap()).unwrap();
+        std::fs::write(&q3config, "seta cg_drawFPS \"1\"\n").unwrap();
+        let mut cvars = small_window();
+        cvars.push(("cg_drawFPS".into(), "0".into()));
+        let mut extra_args = e.args.clone();
+        if protect {
+            extra_args.splice(0..0, ["+set".to_string(), "com_autoWriteConfig".into(), "0".into()]);
+        }
+        let session = Arc::new(Session::default());
+        let spec = LaunchSpec { exe: e.exe.clone(), home: e.home.clone(), cvars, demo: Some(e.demo.clone()), config: String::new(), extra_args, path_prepend: Vec::new() };
+        session.launch(spec, Arc::new(Collect::default())).unwrap();
+        wait_for("engine ready", 60, || log_count(&e.home, "WCW_READY") > 0);
+        std::thread::sleep(Duration::from_millis(1500));
+        session.stop(); // a normal quit, which writes the config when allowed
+        let expected = if protect { "1" } else { "0" };
+        assert_eq!(saved_fps().as_deref(), Some(expected), "protect = {protect}");
+    }
+}
