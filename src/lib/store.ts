@@ -9,8 +9,8 @@ import { WRAPPER_DEFAULTS } from "./cvars";
 import { applyTheme } from "./themes";
 import { bindCommands, normalizeBinds, WRAPPER_LAYOUT, type BindMap } from "./keys";
 import {
-  captureCvars, defaultCapturePresets, defaultEncodePresets, encodeArgs, parseCvarLines, videoArgs,
-  type CapturePreset, type EncodePreset,
+  captureCvars, defaultCapturePresets, defaultEncodePresets, defaultRenderEffects, encodeArgs, loadCapturePresets, parseCvarLines, presetFps, videoArgs,
+  type CapturePreset, type EncodePreset, type RenderEffects,
 } from "./presets";
 
 export type View = "library" | "highlights" | "clips" | "config" | "keys" | "settings";
@@ -35,6 +35,10 @@ export interface Settings {
   steamcmdPath: string;
   activeProfile: string;
   capturePreset: string;
+  /** Frame rate of the "custom frame rate" capture presets. */
+  customFps: number;
+  /** Motion blur and depth of field for renders. */
+  render: RenderEffects;
   encodePreset: string;
   viewFullscreen: boolean;
   viewWidth: number;
@@ -91,7 +95,7 @@ export interface Toast {
 const defaultSettings: Settings = {
   wolfcamExe: "", wolfcamHome: "", qlPath: "", demoDirs: [], outputDir: "", ffmpegPath: "", extraArgs: "",
   clipLeadIn: 5, clipLeadOut: 3, capturePreRoll: 3, deleteSource: false, encodeLive: false, steamcmdPath: "",
-  activeProfile: "viewing", capturePreset: "hq1080", encodePreset: "h264",
+  activeProfile: "viewing", capturePreset: "1080p60", customFps: 90, render: defaultRenderEffects, encodePreset: "h264",
   viewFullscreen: false, viewWidth: 1600, viewHeight: 900, setupDone: false, theme: "default",
 };
 
@@ -333,7 +337,11 @@ export const useStore = create<State>((set, get) => ({
       load<Partial<ClutchForm>>("clutches", {}),
       load<Partial<GameForm>>("games", {}),
     ]);
-    const s: Settings = { ...defaultSettings, ...settings };
+    const s: Settings = { ...defaultSettings, ...settings, render: { ...defaultRenderEffects, ...settings.render } };
+    // Built-in capture presets come from the app; presets of earlier versions are replaced.
+    const loaded = loadCapturePresets(presets.capture ?? [], s.capturePreset);
+    if (loaded.blur && !settings.render) s.render = { ...s.render, ...loaded.blur };
+    s.capturePreset = loaded.selected;
     applyTheme(s.theme);
     const detected = await invoke<Detected>("detect_paths").catch(() => null);
     if (detected && !s.setupDone) {
@@ -348,7 +356,7 @@ export const useStore = create<State>((set, get) => ({
       keys: { enabled: !!keys.enabled, binds: keys.binds ?? { ...WRAPPER_LAYOUT }, previous: keys.previous ?? null },
       // A render that was interrupted by closing the app is not running any more.
       clips: clips.map((c) => (c.render && c.render.status !== "done" ? { ...c, render: undefined } : c)),
-      capturePresets: presets.capture, encodePresets: presets.encode,
+      capturePresets: loaded.presets, encodePresets: presets.encode,
       frags: { ...get().frags, form: { ...defaultFragForm, ...fragForm } },
       clutches: { ...get().clutches, form: { ...defaultClutchForm, ...clutchForm } },
       games: { ...get().games, form: { ...defaultGameForm, ...gameForm } },
@@ -532,7 +540,8 @@ export const useStore = create<State>((set, get) => ({
   },
   savePresets(capture, encode) {
     set({ capturePresets: capture, encodePresets: encode });
-    persist("presets", { capture, encode });
+    // Built-in capture presets are not saved; they always come from the app.
+    persist("presets", { capture: capture.filter((p) => !p.builtin), encode });
   },
   async readEngineBinds() {
     try {
@@ -571,7 +580,8 @@ export const useStore = create<State>((set, get) => ({
     const encodes = enc && enc.id !== "none" && capture.format.startsWith("avi");
     if (encodes && !get().ffmpegVersion) return get().toast("error", "ffmpeg was not found. Set its location in Settings or choose \"Keep the AVI\".");
     const live = encodes && s.encodeLive;
-    const encodeSpec = encodes ? { ffmpeg: s.ffmpegPath, args: encodeArgs(enc, capture.fps), extension: enc.extension, outputDir: s.outputDir, deleteSource: s.deleteSource } : null;
+    const fps = presetFps(capture, s.customFps);
+    const encodeSpec = encodes ? { ffmpeg: s.ffmpegPath, args: encodeArgs(enc, fps), extension: enc.extension, outputDir: s.outputDir, deleteSource: s.deleteSource } : null;
     // Names are compared as the files will be named, so two clips never write the same file.
     const names = new Set<string>();
     const jobs: RenderJob[] = chosen.map((c) => {
@@ -583,7 +593,7 @@ export const useStore = create<State>((set, get) => ({
         id: c.id, demo: c.demo, name, startTime: c.startTime, endTime: c.endTime, pov: c.pov,
         preRollMs: Math.round(s.capturePreRoll * 1000),
         // Capture settings win over the profile's renderer settings.
-        cvars: [...profile.cvars.filter(([k]) => !/^r_(mode|customwidth|customheight|fullscreen)$/i.test(k)), ...captureCvars(capture), ...baseCvars(s)],
+        cvars: [...profile.cvars.filter(([k]) => !/^r_(mode|customwidth|customheight|fullscreen)$/i.test(k)), ...captureCvars(capture, s.render, fps), ...baseCvars(s)],
         config: profile.config + (c.commands?.trim() ? c.commands.trim() + "\n" : ""),
         videoArgs: videoArgs(capture),
         encode: live ? null : encodeSpec,

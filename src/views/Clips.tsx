@@ -3,8 +3,25 @@ import { useEffect, useState } from "react";
 import { Button, Empty, Field, Modal, Progress, Toggle } from "../components/ui";
 import { backend, invoke, type DemoInfo } from "../lib/backend";
 import { baseName, clock, duration, fileSize, stripExt, uid } from "../lib/format";
-import { estimateBytesPerSecond, RESOLUTIONS, type CapturePreset, type EncodePreset } from "../lib/presets";
+import { BLUR_MAX, DEPTH_MAX, estimateBytesPerSecond, presetFps, RESOLUTIONS, type BlurType, type CapturePreset, type EncodePreset, type RenderEffects } from "../lib/presets";
 import { useStore, type Clip } from "../lib/store";
+
+/** A slider with its value beside it, as in Wolf Whisperer's Graphics Settings. */
+function Slider(props: { value: number; min: number; max: number; step?: number; disabled?: boolean; onChange: (v: number) => void; label: string }) {
+  const clamp = (v: number) => Math.min(props.max, Math.max(props.min, v));
+  return (
+    <div className={"range" + (props.disabled ? " is-disabled" : "")}>
+      <input type="range" aria-label={props.label} min={props.min} max={props.max} step={props.step ?? 1} value={props.value} disabled={props.disabled} onChange={(e) => props.onChange(Number(e.target.value))} />
+      <input type="number" aria-label={props.label} min={props.min} max={props.max} step={props.step ?? 1} value={props.value} disabled={props.disabled} onChange={(e) => props.onChange(clamp(Number(e.target.value) || 0))} />
+    </div>
+  );
+}
+
+const BLUR_TYPES: [BlurType, string, string][] = [
+  ["gaussian", "Gaussian", "Soft: the middle sub-frames count most."],
+  ["triangle", "Triangle", "Weights fall off evenly from the middle."],
+  ["median", "Median", "Every sub-frame counts the same; the strongest smear."],
+];
 
 const FORMATS: [CapturePreset["format"], string][] = [
   ["avi", "AVI with sound"],
@@ -41,8 +58,12 @@ export function ClipsView() {
   const targets = picked.length ? clips.filter((c) => picked.includes(c.id)) : clips;
   const totalMs = targets.reduce((n, c) => n + (c.endTime - c.startTime) / (c.speed && c.speed > 0 ? c.speed : 1), 0);
   const canEncode = capture?.format.startsWith("avi");
-  const perMinute = capture ? estimateBytesPerSecond(capture) * 60 : 0;
-  const needed = capture ? (estimateBytesPerSecond(capture) * totalMs) / 1000 : 0;
+  const fps = capture ? presetFps(capture, settings.customFps) : 60;
+  const fx = settings.render;
+  const blurOn = fx.blurFrames > 1;
+  const setFx = (patch: Partial<RenderEffects>) => st.updateSettings({ render: { ...fx, ...patch } });
+  const perMinute = capture ? estimateBytesPerSecond(capture, fps, fx.depth) * 60 : 0;
+  const needed = capture ? (estimateBytesPerSecond(capture, fps, fx.depth) * totalMs) / 1000 : 0;
   // Encoding while recording keeps only the encoded file, a small fraction of the capture.
   const liveEncoding = !!canEncode && encode?.id !== "none" && settings.encodeLive;
   const tooLittle = !liveEncoding && videos?.free != null && needed > videos.free;
@@ -140,14 +161,62 @@ export function ClipsView() {
       <aside className="detail">
         <div className="detail-body">
           <h2>Render</h2>
-          <Field label="Capture preset" hint={capture ? `${capture.width}×${capture.height} at ${capture.fps} fps${capture.blurFrames ? `, ${capture.blurFrames}-frame motion blur` : ""}` : ""}>
+          <Field label="Capture preset" hint={capture ? `${capture.width}×${capture.height} at ${fps} fps, ${capture.format.startsWith("avi") ? `${capture.codec} AVI` : `${capture.format.toUpperCase()} images`}` : ""}>
             <div className="row">
               <select value={capture?.id} onChange={(e) => st.updateSettings({ capturePreset: e.target.value })}>
-                {capturePresets.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                {[720, 1080, 1440, 2160].map((h) => (
+                  <optgroup key={h} label={h === 2160 ? "2160p (4K)" : `${h}p`}>
+                    {capturePresets.filter((p) => p.builtin && p.height === h).map((p) => <option key={p.id} value={p.id}>{p.customFps ? `${h}p, custom frame rate` : p.name}</option>)}
+                  </optgroup>
+                ))}
+                {capturePresets.some((p) => !p.builtin) && (
+                  <optgroup label="Your presets">
+                    {capturePresets.filter((p) => !p.builtin).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  </optgroup>
+                )}
               </select>
-              <Button onClick={() => setEditPreset(true)}>Edit</Button>
+              <Button onClick={() => setEditPreset(true)} title={capture?.builtin ? "Built-in presets can be duplicated and then changed" : "Change this preset"}>
+                {capture?.builtin ? "Details" : "Edit"}
+              </Button>
             </div>
           </Field>
+          {capture?.customFps && (
+            <Field label="Frame rate" hint="Frames per second of the video.">
+              <input type="number" min={1} max={1000} value={settings.customFps} onChange={(e) => st.updateSettings({ customFps: Math.max(1, Math.min(1000, Math.round(Number(e.target.value) || 1))) })} />
+            </Field>
+          )}
+
+          <h4>Motion blur</h4>
+          <Field label="Blur frames" hint={blurOn ? `${fx.blurFrames} sub-frames blended into each frame: WolfcamQL renders ${(fps * fx.blurFrames).toLocaleString()} frames per second of video, so rendering takes about ${fx.blurFrames}× as long.` : "Off. 2 or more blends that many sub-frames into each frame of video."}>
+            <Slider label="Blur frames" value={fx.blurFrames} min={0} max={BLUR_MAX} onChange={(v) => setFx({ blurFrames: v })} />
+          </Field>
+          <Field label="Blur overlap" hint={blurOn ? "Sub-frames of the neighbouring frames blended in as well, for a longer, smoother smear. Costs no extra rendering." : "Used with motion blur."}>
+            <Slider label="Blur overlap" value={fx.blurOverlap} min={0} max={BLUR_MAX} disabled={!blurOn} onChange={(v) => setFx({ blurOverlap: v })} />
+          </Field>
+          <div className={"field" + (blurOn ? "" : " is-disabled")}>
+            <span className="field-label">Blur type</span>
+            <div className="radio-row" role="radiogroup" aria-label="Blur type">
+              {BLUR_TYPES.map(([v, l, t]) => (
+                <label key={v} className="radio" title={t}>
+                  <input type="radio" name="blur-type" checked={fx.blurType === v} disabled={!blurOn} onChange={() => setFx({ blurType: v })} /> {l}
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <h4>Depth of field</h4>
+          <Toggle checked={fx.depth} onChange={(v) => setFx({ depth: v })} label="Also record a depth video" />
+          <p className="muted small">
+            A second, greyscale video for depth of field in an editor: black at the focal point minus the range and nearer, mid grey at the focal point, white at the focal point plus the range and beyond. Distances are in game units.
+          </p>
+          <Field label="Focal point">
+            <Slider label="Focal point" value={fx.depthFocus} min={0} max={DEPTH_MAX} step={50} disabled={!fx.depth} onChange={(v) => setFx({ depthFocus: v })} />
+          </Field>
+          <Field label="Range">
+            <Slider label="Range" value={fx.depthRange} min={50} max={DEPTH_MAX} step={50} disabled={!fx.depth} onChange={(v) => setFx({ depthRange: v })} />
+          </Field>
+
+          <h4>Output</h4>
           <Field label="Config profile" hint="HUD, models and graphics settings used while recording.">
             <select value={settings.activeProfile} onChange={(e) => st.updateSettings({ activeProfile: e.target.value })}>
               {profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -192,7 +261,7 @@ export function ClipsView() {
           {capture && (
             <dl className="disk-info">
               <dt>Video</dt>
-              <dd>{capture.width}×{capture.height} at {capture.fps} fps{capture.blurFrames ? `, ${capture.blurFrames}-frame blur` : ""}</dd>
+              <dd>{capture.width}×{capture.height} at {fps} fps{blurOn ? `, ${fx.blurFrames}-frame ${fx.blurType} blur` : ""}{fx.depth ? ", plus depth video" : ""}</dd>
               <dt>Quality</dt>
               <dd>{canEncode && encode?.id !== "none" ? encode?.name : `${capture.format.startsWith("avi") ? capture.codec + " AVI" : capture.format.toUpperCase() + " sequence"} (not encoded)`}</dd>
               <dt>Capture size</dt>
@@ -232,7 +301,8 @@ export function ClipsView() {
             <>
               <Button
                 onClick={() => {
-                  const copy = { ...capture, id: uid(), name: `${capture.name} copy` };
+                  const { builtin: _builtin, ...rest } = capture;
+                  const copy: CapturePreset = { ...rest, id: uid(), name: `${capture.name} copy`, fps: presetFps(capture, settings.customFps), customFps: false };
                   st.savePresets([...capturePresets, copy], encodePresets);
                   st.updateSettings({ capturePreset: copy.id });
                 }}
@@ -240,7 +310,7 @@ export function ClipsView() {
                 <Copy size={14} /> Duplicate
               </Button>
               <Button
-                disabled={capturePresets.length < 2}
+                disabled={!!capture.builtin}
                 onClick={() => {
                   const rest = capturePresets.filter((p) => p.id !== capture.id);
                   st.savePresets(rest, encodePresets);
@@ -254,7 +324,10 @@ export function ClipsView() {
             </>
           }
         >
-          <div className="form-grid">
+          {capture.builtin && (
+            <p className="notice">Built-in presets cannot be changed. <b>Duplicate</b> this one to make your own: another size, frame rate, codec or image sequence.</p>
+          )}
+          <fieldset className="form-grid plain-fieldset" disabled={!!capture.builtin}>
             <Field label="Name" wide>
               <input value={capture.name} onChange={(e) => patchPreset({ name: e.target.value })} />
             </Field>
@@ -276,15 +349,8 @@ export function ClipsView() {
                 <input type="number" min={200} step={2} value={capture.height} onChange={(e) => patchPreset({ height: Number(e.target.value) || capture.height })} />
               </div>
             </Field>
-            <Field label="Frame rate">
-              <select value={capture.fps} onChange={(e) => patchPreset({ fps: Number(e.target.value) })}>
-                {[24, 25, 30, 50, 60, 100, 120, 125, 240].map((f) => <option key={f} value={f}>{f} fps</option>)}
-              </select>
-            </Field>
-            <Field label="Motion blur" hint={capture.blurFrames ? `Renders ${capture.fps * capture.blurFrames} frames per second of footage.` : "Off"}>
-              <select value={capture.blurFrames} onChange={(e) => patchPreset({ blurFrames: Number(e.target.value) })}>
-                {[0, 2, 4, 8, 16, 32, 64].map((f) => <option key={f} value={f}>{f === 0 ? "Off" : `${f} frames blended`}</option>)}
-              </select>
+            <Field label="Frame rate" hint={capture.customFps ? "Set next to the preset in the render panel." : undefined}>
+              <input type="number" min={1} max={1000} value={capture.customFps ? settings.customFps : capture.fps} disabled={capture.customFps} onChange={(e) => patchPreset({ fps: Math.max(1, Math.min(1000, Math.round(Number(e.target.value) || 1))) })} />
             </Field>
             <Field label="Output">
               <select value={capture.format} onChange={(e) => patchPreset({ format: e.target.value as CapturePreset["format"] })}>
@@ -298,13 +364,11 @@ export function ClipsView() {
                 <option value="uncompressed">Uncompressed</option>
               </select>
             </Field>
-            <div className="field field-wide">
-              <Toggle checked={capture.depth} onChange={(v) => patchPreset({ depth: v })} label="Also record a depth-buffer video (for depth of field in an editor)" />
-            </div>
             <Field label="Extra cvars" hint="One 'name value' per line, applied before the demo loads. Example: r_useFbo 1" wide>
               <textarea rows={3} value={capture.extra} onChange={(e) => patchPreset({ extra: e.target.value })} spellCheck={false} />
             </Field>
-          </div>
+          </fieldset>
+          <p className="muted small">Motion blur and depth of field are set in the render panel and apply to every preset.</p>
         </Modal>
       )}
     </div>

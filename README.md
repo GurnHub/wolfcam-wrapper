@@ -35,7 +35,8 @@ Screenshots show the built-in sample data.
 
 **Clips & render**
 - Clip list with editable name, start/end and point of view, a per-clip speed for slow motion, and per-clip extra commands.
-- Capture presets: resolution (up to 4K, vertical and square included), frame rate, motion blur, AVI codec or image sequences, optional depth pass, extra cvars.
+- Capture presets: 720p30 and 60; 1080p, 1440p and 2160p at 30, 60 and 120 fps or a frame rate of your choice. All record lossless HuffYUV AVI with sound; duplicate one to change the size, frame rate, codec (MJPEG, uncompressed) or record image sequences, or to add cvars.
+- Motion blur and depth of field with Wolf Whisperer's sliders, for any preset: blur frames (sub-frames blended into each frame, 0–32), blur overlap (0–32), blur type (Gaussian, triangle, median), and a separate depth video with focal point and range for depth of field in an editor.
 - Unattended batch render: WolfcamQL is started once per clip, records exactly the clip and quits.
 - Optional ffmpeg encode per clip: H.264, H.264 for YouTube, H.265, ProRes 422 HQ, DNxHR HQ, FFV1, or your own arguments. Progress per clip, cancel at any time.
 - Encode while recording: WolfcamQL streams the capture straight into ffmpeg, so no large AVI is written first.

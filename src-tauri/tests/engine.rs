@@ -119,7 +119,10 @@ fn render_queue_captures_and_encodes_a_clip() {
     blur.video_args = "avins wav".into();
     blur.cvars.retain(|(k, _)| k != "cl_aviCodec");
     blur.cvars.push(("cl_aviCodec".into(), "huffyuv".into()));
-    blur.cvars.push(("mme_blurFrames".into(), "4".into()));
+    // The render panel's motion blur and depth of field settings.
+    for (k, v) in [("mme_blurFrames", "4"), ("mme_blurOverlap", "2"), ("mme_blurType", "triangle"), ("mme_saveDepth", "1"), ("mme_depthFocus", "500"), ("mme_depthRange", "1000")] {
+        blur.cvars.push((k.into(), v.into()));
+    }
     if let Some(enc) = blur.encode.as_mut() {
         enc.delete_source = false;
     }
@@ -143,6 +146,11 @@ fn render_queue_captures_and_encodes_a_clip() {
     let streams = String::from_utf8_lossy(&streams.stdout);
     assert!(streams.contains("video") && streams.contains("audio"), "separate WAV must be muxed in: {streams}");
     assert!(std::path::Path::new(&e.home).join("wolfcam-ql/videos/wolfcam-wrapper_blur_clip.avi").exists(), "source kept when asked");
+    let depth = std::fs::read_dir(std::path::Path::new(&e.home).join("wolfcam-ql/videos")).unwrap().flatten().chain(std::fs::read_dir(&out_dir).unwrap().flatten())
+        .map(|f| f.file_name().to_string_lossy().into_owned())
+        .find(|n| n.starts_with("wolfcam-wrapper_blur_clip") && n.contains("depth"));
+    assert!(depth.is_some(), "a depth video is written next to the clip");
+    eprintln!("depth video: {depth:?}, blur outputs: {}", second["outputs"]);
     assert!(events.iter().any(|(ev, p)| ev == "render-update" && p["status"] == "capturing" && p["progress"].as_f64().unwrap_or(0.0) >= 0.5));
     assert!(events.iter().any(|(ev, _)| ev == "render-finished"));
     let mp4 = out_dir.join("wolfcam-wrapper_test_clip.mp4");

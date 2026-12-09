@@ -431,3 +431,12 @@ input.short { width: 76px !important; flex: none !important; }
 .theme-preview .swatches { display: flex; flex-direction: row; gap: 3px; margin-top: auto; padding: 0; }
 .theme-preview .swatches i { width: 12px; height: 8px; }
 .theme-card span { font-size: 12px; }
+
+/* ---------- render settings ---------- */
+.radio-row { display: flex; gap: 14px; flex-wrap: wrap; }
+.radio { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.radio input { accent-color: var(--accent); margin: 0; }
+.field.is-disabled, .range.is-disabled { opacity: 0.5; }
+.range.is-disabled { pointer-events: none; }
+.plain-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.detail-body > h4:first-of-type { margin-top: 4px; }

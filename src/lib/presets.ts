@@ -2,23 +2,53 @@
 // turns the recording into), and the translation of both into engine cvars
 // and ffmpeg arguments.
 
+/** What WolfcamQL records: picture size, frame rate and file format. */
 export interface CapturePreset {
   id: string;
   name: string;
   width: number;
   height: number;
   fps: number;
-  /** Frames blended per output frame by the engine's motion blur; 0 = off. */
-  blurFrames: number;
-  blurOverlap: number;
+  /** The frame rate is the "custom frame rate" setting instead of `fps`. */
+  customFps?: boolean;
   /** Container/format written by the engine. */
   format: "avi" | "avi-nosound" | "avi-wav" | "tga" | "png" | "jpg";
   codec: "huffyuv" | "mjpeg" | "uncompressed";
-  /** Also write a depth-buffer video (for depth of field in an editor). */
-  depth: boolean;
   /** Extra cvars, one "name value" per line. */
   extra: string;
+  /** Shipped with the app; cannot be changed, only duplicated. */
+  builtin?: boolean;
 }
+
+export type BlurType = "gaussian" | "triangle" | "median";
+
+/**
+ * Motion blur and depth of field for renders, applied whatever the capture preset
+ * (the same controls as Wolf Whisperer's Graphics Settings). In WolfcamQL:
+ * - `mme_blurFrames`: sub-frames rendered and blended into each output frame, so
+ *   the engine renders fps × blurFrames frames per second of video. 0 or 1 is off.
+ * - `mme_blurOverlap`: extra sub-frames of the neighbouring frames blended in too,
+ *   for a longer, smoother smear; it adds no rendering. Frames + overlap ≤ 256.
+ * - `mme_blurType`: weighting of the sub-frames: gaussian (soft, the default),
+ *   triangle, or median (all equal).
+ * - `mme_saveDepth`, `mme_depthFocus`, `mme_depthRange`: a second, greyscale video of
+ *   the depth buffer for depth of field in an editor: black at focus − range and
+ *   nearer, mid grey at the focal distance, white at focus + range and beyond.
+ */
+export interface RenderEffects {
+  blurFrames: number;
+  blurOverlap: number;
+  blurType: BlurType;
+  depth: boolean;
+  depthFocus: number;
+  depthRange: number;
+}
+
+export const defaultRenderEffects: RenderEffects = { blurFrames: 0, blurOverlap: 0, blurType: "gaussian", depth: false, depthFocus: 0, depthRange: 2000 };
+
+/** Limits of the sliders; Wolf Whisperer's ranges. */
+export const BLUR_MAX = 32;
+export const DEPTH_MAX = 2000;
 
 export interface EncodePreset {
   id: string;
@@ -38,12 +68,48 @@ export const RESOLUTIONS: [string, number, number][] = [
   ["Vertical 1080×1920", 1080, 1920],
 ];
 
-export const defaultCapturePresets: CapturePreset[] = [
-  { id: "hq1080", name: "1080p60 high quality", width: 1920, height: 1080, fps: 60, blurFrames: 0, blurOverlap: 0, format: "avi", codec: "huffyuv", depth: false, extra: "" },
-  { id: "blur1080", name: "1080p60 motion blur", width: 1920, height: 1080, fps: 60, blurFrames: 16, blurOverlap: 0, format: "avi", codec: "huffyuv", depth: false, extra: "" },
-  { id: "film4k", name: "4K30 cinematic blur", width: 3840, height: 2160, fps: 30, blurFrames: 32, blurOverlap: 0, format: "avi", codec: "huffyuv", depth: false, extra: "" },
-  { id: "draft", name: "720p30 quick draft", width: 1280, height: 720, fps: 30, blurFrames: 0, blurOverlap: 0, format: "avi", codec: "mjpeg", depth: false, extra: "" },
-];
+/** The built-in presets: lossless AVI with sound at the usual sizes and frame rates. */
+export const BUILTIN_CAPTURE_PRESETS: CapturePreset[] = (
+  [
+    [720, 1280, [30, 60]],
+    [1080, 1920, [30, 60, 120, 0]],
+    [1440, 2560, [30, 60, 120, 0]],
+    [2160, 3840, [30, 60, 120, 0]],
+  ] as [number, number, number[]][]
+).flatMap(([h, w, rates]) =>
+  rates.map((fps) => ({
+    id: fps ? `${h}p${fps}` : `${h}p-custom`,
+    name: fps ? `${h}p${fps}` : `${h}p, custom frame rate`,
+    width: w, height: h, fps: fps || 60, customFps: !fps,
+    format: "avi" as const, codec: "huffyuv" as const, extra: "", builtin: true,
+  })),
+);
+
+export const defaultCapturePresets = BUILTIN_CAPTURE_PRESETS;
+
+/** Presets of earlier versions and the built-in preset that replaces each. */
+const RETIRED: Record<string, string> = { hq1080: "1080p60", blur1080: "1080p60", film4k: "2160p30", draft: "720p30" };
+
+/**
+ * The built-in presets followed by the user's own, from what was saved. Presets
+ * of earlier versions held their own motion blur; the selected one's blur is
+ * returned so it can become the render setting.
+ */
+export function loadCapturePresets(saved: unknown[], selected: string): { presets: CapturePreset[]; selected: string; blur: Partial<RenderEffects> | null } {
+  const own = (saved as (CapturePreset & Partial<RenderEffects>)[])
+    .filter((p) => p && !p.builtin && !(p.id in RETIRED) && !BUILTIN_CAPTURE_PRESETS.some((b) => b.id === p.id))
+    .map(({ id, name, width, height, fps, customFps, format, codec, extra }) => ({ id, name, width, height, fps, customFps, format, codec, extra: extra ?? "" }));
+  const old = (saved as (CapturePreset & Partial<RenderEffects>)[]).find((p) => p?.id === selected);
+  const blur = old && (old.blurFrames ?? 0) > 1 ? { blurFrames: old.blurFrames, blurOverlap: old.blurOverlap ?? 0, depth: !!old.depth } : null;
+  const presets = [...BUILTIN_CAPTURE_PRESETS, ...own];
+  const id = RETIRED[selected] ?? (presets.some((p) => p.id === selected) ? selected : "1080p60");
+  return { presets, selected: id, blur };
+}
+
+/** The frame rate a preset records at. */
+export function presetFps(p: CapturePreset, customFps: number): number {
+  return p.customFps ? Math.max(1, Math.round(customFps || p.fps)) : p.fps;
+}
 
 export const defaultEncodePresets: EncodePreset[] = [
   { id: "none", name: "Keep the AVI (no encode)", extension: "", args: "", builtin: true },
@@ -67,21 +133,26 @@ export function parseCvarLines(text: string): [string, string][] {
   return out;
 }
 
-/** Engine cvars for a capture preset; set on the command line before the demo loads. */
-export function captureCvars(p: CapturePreset): [string, string][] {
+/** Engine cvars for a capture preset and the render effects; set before the demo loads. */
+export function captureCvars(p: CapturePreset, fx: RenderEffects, fps: number): [string, string][] {
+  const blur = fx.blurFrames > 1 ? Math.min(fx.blurFrames, 256) : 0;
+  const overlap = blur ? Math.max(0, Math.min(fx.blurOverlap, 256 - blur)) : 0;
   const c: [string, string][] = [
     ["r_fullscreen", "0"],
     ["r_mode", "-1"],
     ["r_customwidth", String(p.width)],
     ["r_customheight", String(p.height)],
-    ["cl_aviFrameRate", String(p.fps)],
+    ["cl_aviFrameRate", String(fps)],
     ["cl_aviCodec", p.codec],
     ["cl_aviAllowLargeFiles", "1"],
     // The engine can only record sound through the SDL backend.
     ["s_useOpenAL", "0"],
-    ["mme_blurFrames", String(p.blurFrames)],
-    ["mme_blurOverlap", String(p.blurOverlap)],
-    ["mme_saveDepth", p.depth ? "1" : "0"],
+    ["mme_blurFrames", String(blur)],
+    ["mme_blurOverlap", String(overlap)],
+    ["mme_blurType", fx.blurType],
+    ["mme_saveDepth", fx.depth ? "1" : "0"],
+    ["mme_depthFocus", String(Math.max(0, Math.round(fx.depthFocus)))],
+    ["mme_depthRange", String(Math.max(1, Math.round(fx.depthRange)))],
     ["com_logo", "0"],
   ];
   return [...c, ...parseCvarLines(p.extra)];
@@ -109,8 +180,8 @@ export function encodeArgs(p: EncodePreset, fps: number): string[] {
 }
 
 /** Rough disk usage of the engine's own output, per second of footage. */
-export function estimateBytesPerSecond(p: CapturePreset): number {
-  const raw = p.width * p.height * 3 * p.fps;
+export function estimateBytesPerSecond(p: CapturePreset, fps: number, depth = false): number {
+  const raw = p.width * p.height * 3 * fps * (depth ? 4 / 3 : 1);
   const ratio = p.codec === "uncompressed" ? 1 : p.codec === "huffyuv" ? 0.45 : 0.12;
   return raw * (p.format === "tga" ? 1 : p.format === "png" ? 0.5 : p.format === "jpg" ? 0.12 : ratio);
 }
