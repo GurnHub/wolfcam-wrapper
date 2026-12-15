@@ -71,6 +71,13 @@ export function namePositionValues(id: string | null): Record<string, string> {
   return { cg_drawFollowing: "2", cg_drawFollowingX: String(p.x), cg_drawFollowingY: String(p.y), cg_drawFollowingAlign: String(p.align) };
 }
 
+/**
+ * What the watched player's name reads. Clips follow a player with `follow`,
+ * and WolfcamQL then draws "Following <name>"; wolfcam_drawFollowingOnlyName 1
+ * leaves out "Following". The demo taker's own view only ever shows the name.
+ */
+export const NAME_TEXT_CVAR = "wolfcam_drawFollowingOnlyName";
+
 export const FRAG_TOKENS: [string, string][] = [
   ["%v", "victim name"], ["%V", "victim name without colours"], ["%k", "killer name"], ["%K", "killer name without colours"],
   ["%q", "old Q3 frag message (\"player ate player2's rocket\")"], ["%w", "weapon name"], ["%i", "weapon icon"],
@@ -142,6 +149,7 @@ export const CVAR_GROUPS: CvarGroup[] = [
       bool("cg_draw2D", "Show HUD", "1", "Turn off for clean footage without any 2D elements."),
       text("cg_hudFiles", "HUD file", "ui/hud.txt", "HUD definition to load, relative to wolfcam-ql."),
       bool("cg_qlhud", "Quake Live style HUD", "1"),
+      select("wolfcam_drawFollowing", "Name while following a player", "2", [["0", "Hidden"], ["1", "Shown"], ["2", "Shown, coloured for killer / victim"]], "For clips, which follow a player. 2 colours the word Following green for the next killer and yellow for the next victim; with Name text set to Player Name there is no word to colour."),
       range("cg_drawCrosshair", "Crosshair", "5", 0, 20, 1, "0 hides the crosshair."),
       range("cg_crosshairSize", "Crosshair size", "32", 8, 96, 2),
       color("cg_crosshairColor", "Crosshair colour", "0xffffff"),
@@ -352,7 +360,7 @@ export const CVAR_GROUPS: CvarGroup[] = [
  */
 export function wolfcamDefaultValues(): Record<string, string> {
   const values: Record<string, string> = Object.fromEntries(CVAR_GROUPS.flatMap((g) => g.items.map((i) => [i.name, i.def])));
-  return { ...values, ...namePositionValues("wolfcam") };
+  return { ...values, ...namePositionValues("wolfcam"), [NAME_TEXT_CVAR]: "0" };
 }
 
 export const CVAR_INDEX: Record<string, CvarDef> = Object.fromEntries(CVAR_GROUPS.flatMap((g) => g.items.map((i) => [i.name, i])));

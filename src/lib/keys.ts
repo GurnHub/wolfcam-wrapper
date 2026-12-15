@@ -178,6 +178,7 @@ export const WOLFCAM_DEFAULTS: BindMap = {
 export const ALL_KEYS: string[] = [
   ..."abcdefghijklmnopqrstuvwxyz0123456789".split(""),
   "SPACE", "ENTER", "TAB", "ESCAPE", "BACKSPACE", "SHIFT", "CTRL", "ALT", "CAPSLOCK",
+  "WINDOWS", "MENU", "PRINT", "SCROLLOCK",
   "UPARROW", "DOWNARROW", "LEFTARROW", "RIGHTARROW", "INS", "DEL", "HOME", "END", "PGUP", "PGDN", "PAUSE",
   "`", "-", "=", "[", "]", "\\", "SEMICOLON", "'", ",", ".", "/",
   ...Array.from({ length: 15 }, (_, i) => `F${i + 1}`),
@@ -190,6 +191,7 @@ const CODE_TO_KEY: Record<string, string> = {
   Space: "SPACE", Enter: "ENTER", Tab: "TAB", Escape: "ESCAPE", Backspace: "BACKSPACE", CapsLock: "CAPSLOCK",
   ShiftLeft: "SHIFT", ShiftRight: "SHIFT", ControlLeft: "CTRL", ControlRight: "CTRL", AltLeft: "ALT", AltRight: "ALT",
   ArrowUp: "UPARROW", ArrowDown: "DOWNARROW", ArrowLeft: "LEFTARROW", ArrowRight: "RIGHTARROW",
+  MetaLeft: "WINDOWS", MetaRight: "WINDOWS", ContextMenu: "MENU", PrintScreen: "PRINT", ScrollLock: "SCROLLOCK",
   Insert: "INS", Delete: "DEL", Home: "HOME", End: "END", PageUp: "PGUP", PageDown: "PGDN", Pause: "PAUSE",
   Backquote: "`", Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]", Backslash: "\\", Semicolon: "SEMICOLON",
   Quote: "'", Comma: ",", Period: ".", Slash: "/",
@@ -213,7 +215,7 @@ export function keyFromMouseButton(button: number): string | null {
 const PRETTY: Record<string, string> = {
   SPACE: "Space", ENTER: "Enter", TAB: "Tab", ESCAPE: "Esc", BACKSPACE: "Backspace", SHIFT: "Shift", CTRL: "Ctrl", ALT: "Alt", CAPSLOCK: "Caps Lock",
   UPARROW: "↑", DOWNARROW: "↓", LEFTARROW: "←", RIGHTARROW: "→", INS: "Insert", DEL: "Delete", HOME: "Home", END: "End", PGUP: "Page Up", PGDN: "Page Down",
-  PAUSE: "Pause", SEMICOLON: ";", MOUSE1: "Left mouse", MOUSE2: "Right mouse", MOUSE3: "Middle mouse", MOUSE4: "Mouse 4", MOUSE5: "Mouse 5",
+  PAUSE: "Pause", SEMICOLON: ";", WINDOWS: "Windows", MENU: "Menu", PRINT: "Print Screen", SCROLLOCK: "Scroll Lock", MOUSE1: "Left mouse", MOUSE2: "Right mouse", MOUSE3: "Middle mouse", MOUSE4: "Mouse 4", MOUSE5: "Mouse 5",
   MWHEELUP: "Wheel up", MWHEELDOWN: "Wheel down",
   KP_HOME: "Num 7", KP_UPARROW: "Num 8", KP_PGUP: "Num 9", KP_LEFTARROW: "Num 4", KP_5: "Num 5", KP_RIGHTARROW: "Num 6", KP_END: "Num 1",
   KP_DOWNARROW: "Num 2", KP_PGDN: "Num 3", KP_ENTER: "Num Enter", KP_INS: "Num 0", KP_DEL: "Num .", KP_SLASH: "Num /", KP_STAR: "Num *",
@@ -259,3 +261,92 @@ export function sameBinds(x: BindMap, y: BindMap): boolean {
   const kx = Object.keys(x);
   return kx.length === Object.keys(y).length && kx.every((k) => x[k] === y[k]);
 }
+
+/** The catalogued action a command runs, with the group it belongs to. */
+export function findAction(command: string): { group: KeyGroup; action: KeyAction } | null {
+  const lower = command.toLowerCase();
+  for (const group of KEY_GROUPS) for (const action of group.actions) if (action.command.toLowerCase() === lower) return { group, action };
+  return null;
+}
+
+/** Short names for the keyboard view, where a key has room for a word or two. */
+const SHORT: Record<string, string> = {
+  "pause": "Play / pause", "rewind 5": "−5 s", "fastforward 5": "+5 s", "rewind 30": "−30 s", "fastforward 30": "+30 s",
+  "rewind 1": "−1 s", "fastforward 1": "+1 s", "seekprev": "Frame back", "seeknext": "Frame fwd",
+  "seekprevround": "Prev round", "seeknextround": "Next round", "+mouseseek": "Scrub", "fragforward 5": "Frag fwd",
+  "timescale 0.1": "0.1×", "timescale 0.25": "0.25×", "timescale 0.5": "0.5×", "timescale 1": "1×", "timescale 2": "2×", "timescale 4": "4×", "timescale 100": "100× scan",
+  "freecam": "Free cam", "follow -1": "Demo POV", "follow killer": "Killer POV", "follow victim": "Victim POV",
+  "toggle cg_thirdperson": "3rd person", "toggle cg_draw2d": "HUD", "toggle cg_drawgun": "Gun", "toggle cg_drawentnumbers": "Ent. nums",
+  "+scores": "Scores", "+info": "Info", "+acc": "Acc stats", "+chat": "Chat",
+  "+forward": "Fwd", "+back": "Back", "+moveleft": "Left", "+moveright": "Right", "+moveup": "Up", "+movedown": "Down", "+speed": "Cam speed",
+  "+rollleft": "Roll L", "+rollright": "Roll R", "centerroll": "Level roll", "stopmovement": "Stop drift",
+  "addcamerapoint": "Add point", "selectcamerapoint last; deletecamerapoint": "Undo point", "editcamerapoint previous": "Prev point", "editcamerapoint next": "Next point",
+  "clearcamerapoints": "Clear points", "playcamera": "Play cam", "stopcamera": "Stop cam", "toggle cg_drawcamerapath": "Cam path", "toggle cg_drawcamerapointinfo": "Point info",
+  "prevfield": "Prev field", "nextfield": "Next field", "changefield": "Change field",
+  "video avi name :demoname": "Record", "stopvideo": "Stop rec", "screenshotjpeg": "Screen shot",
+  "setloopstart": "Loop start", "setloopend": "Loop end", "loop": "Loop",
+  "togglemenu": "Menu", "toggleconsole": "Console", "toggle in_nograb": "Mouse grab", "toggle r_fullscreen": "Full screen",
+  "echopopupcvar cl_demofilebasename": "Demo name", "quit": "Quit",
+};
+
+/** What a key cap shows for a command: a short action name, or the command itself. */
+export function shortLabel(command: string): string {
+  return SHORT[command.toLowerCase()] ?? findAction(command)?.action.label ?? command;
+}
+
+/** One key of the on-screen keyboard; positions and sizes in key widths. */
+export interface BoardKey {
+  key: string;
+  x: number;
+  y: number;
+  w?: number;
+  h?: number;
+  /** Label on the cap when it differs from prettyKey. */
+  cap?: string;
+}
+
+function row(y: number, x: number, keys: (string | number | [string, number, string?])[]): BoardKey[] {
+  const out: BoardKey[] = [];
+  for (const k of keys) {
+    if (typeof k === "number") x += k;
+    else if (typeof k === "string") out.push({ key: k, x: x++, y });
+    else {
+      out.push({ key: k[0], x, y, w: k[1], cap: k[2] });
+      x += k[1];
+    }
+  }
+  return out;
+}
+
+/** A full-size US keyboard: main block, navigation keys and number pad. 22.5 keys wide, 6.25 high. */
+export const KEYBOARD: BoardKey[] = [
+  ...row(0, 0, ["ESCAPE", 1, "F1", "F2", "F3", "F4", 0.5, "F5", "F6", "F7", "F8", 0.5, "F9", "F10", "F11", "F12"]),
+  ...row(1.25, 0, ["`", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", ["BACKSPACE", 2]]),
+  ...row(2.25, 0, [["TAB", 1.5], "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "[", "]", ["\\", 1.5]]),
+  ...row(3.25, 0, [["CAPSLOCK", 1.75, "Caps"], "a", "s", "d", "f", "g", "h", "j", "k", "l", "SEMICOLON", "'", ["ENTER", 2.25]]),
+  ...row(4.25, 0, [["SHIFT", 2.25], "z", "x", "c", "v", "b", "n", "m", ",", ".", "/", ["SHIFT", 2.75]]),
+  ...row(5.25, 0, [["CTRL", 1.25], ["WINDOWS", 1.25, "Win"], ["ALT", 1.25], ["SPACE", 6.25], ["ALT", 1.25], ["WINDOWS", 1.25, "Win"], ["MENU", 1.25], ["CTRL", 1.25]]),
+  ...row(0, 15.25, [["PRINT", 1, "PrtSc"], ["SCROLLOCK", 1, "ScrLk"], "PAUSE"]),
+  ...row(1.25, 15.25, [["INS", 1, "Ins"], "HOME", ["PGUP", 1, "PgUp"]]),
+  ...row(2.25, 15.25, [["DEL", 1, "Del"], "END", ["PGDN", 1, "PgDn"]]),
+  ...row(4.25, 16.25, ["UPARROW"]),
+  ...row(5.25, 15.25, ["LEFTARROW", "DOWNARROW", "RIGHTARROW"]),
+  ...row(1.25, 18.5, [["KP_NUMLOCK", 1, "Num"], ["KP_SLASH", 1, "/"], ["KP_STAR", 1, "*"], ["KP_MINUS", 1, "-"]]),
+  ...row(2.25, 18.5, [["KP_HOME", 1, "7"], ["KP_UPARROW", 1, "8"], ["KP_PGUP", 1, "9"]]),
+  { key: "KP_PLUS", x: 21.5, y: 2.25, h: 2, cap: "+" },
+  ...row(3.25, 18.5, [["KP_LEFTARROW", 1, "4"], ["KP_5", 1, "5"], ["KP_RIGHTARROW", 1, "6"]]),
+  ...row(4.25, 18.5, [["KP_END", 1, "1"], ["KP_DOWNARROW", 1, "2"], ["KP_PGDN", 1, "3"]]),
+  { key: "KP_ENTER", x: 21.5, y: 4.25, h: 2, cap: "Enter" },
+  ...row(5.25, 18.5, [["KP_INS", 2, "0"], ["KP_DEL", 1, "."]]),
+];
+
+/** Mouse buttons and wheel, drawn under the keyboard. 4.5 keys wide, 4.25 high. */
+export const MOUSE: BoardKey[] = [
+  { key: "MOUSE1", x: 0, y: 0, w: 1.5, h: 3, cap: "Left" },
+  { key: "MWHEELUP", x: 1.5, y: 0, w: 1.5, cap: "Wheel ↑" },
+  { key: "MOUSE3", x: 1.5, y: 1, w: 1.5, cap: "Middle" },
+  { key: "MWHEELDOWN", x: 1.5, y: 2, w: 1.5, cap: "Wheel ↓" },
+  { key: "MOUSE2", x: 3, y: 0, w: 1.5, h: 3, cap: "Right" },
+  { key: "MOUSE4", x: 0, y: 3.25, w: 2.25, cap: "Mouse 4" },
+  { key: "MOUSE5", x: 2.25, y: 3.25, w: 2.25, cap: "Mouse 5" },
+];

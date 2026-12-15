@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Button, Empty, Field, Modal, Progress, Toggle } from "../components/ui";
 import { backend, invoke, type DemoInfo } from "../lib/backend";
 import { baseName, clock, duration, fileSize, stripExt, uid } from "../lib/format";
-import { BLUR_MAX, DEPTH_MAX, estimateBytesPerSecond, presetFps, RESOLUTIONS, type BlurType, type CapturePreset, type EncodePreset, type RenderEffects } from "../lib/presets";
+import { BLUR_MAX, BLUR_SUGGESTIONS, DEPTH_MAX, DEPTH_SUGGESTIONS, estimateBytesPerSecond, suggestedBlur, presetFps, RESOLUTIONS, type BlurType, type CapturePreset, type EncodePreset, type RenderEffects } from "../lib/presets";
 import { useStore, type Clip } from "../lib/store";
 
 /** A slider with its value beside it, as in Wolf Whisperer's Graphics Settings. */
@@ -18,9 +18,9 @@ function Slider(props: { value: number; min: number; max: number; step?: number;
 }
 
 const BLUR_TYPES: [BlurType, string, string][] = [
-  ["gaussian", "Gaussian", "Soft: the middle sub-frames count most."],
-  ["triangle", "Triangle", "Weights fall off evenly from the middle."],
-  ["median", "Median", "Every sub-frame counts the same; the strongest smear."],
+  ["gaussian", "Gaussian", "The middle sub-frames count most and the first and last hardly at all: soft and clean, lighter than the numbers suggest. The best all-round choice; add overlap to lengthen it."],
+  ["triangle", "Triangle", "Weights rise and fall evenly from the middle: a little stronger than gaussian. Good with overlap for longer trails."],
+  ["median", "Median", "Every sub-frame counts the same (an average, despite the name), like a film camera's open shutter: the strongest smear. Keep overlap low so action stays readable."],
 ];
 
 const FORMATS: [CapturePreset["format"], string][] = [
@@ -62,6 +62,13 @@ export function ClipsView() {
   const fx = settings.render;
   const blurOn = fx.blurFrames > 1;
   const setFx = (patch: Partial<RenderEffects>) => st.updateSettings({ render: { ...fx, ...patch } });
+  const framesFor = (id: string) => suggestedBlur(BLUR_SUGGESTIONS.find((b) => b.id === id)!, fps).blurFrames;
+  const activeBlur = BLUR_SUGGESTIONS.find((sg) => {
+    const v = suggestedBlur(sg, fps);
+    return blurOn && fx.blurFrames === v.blurFrames && fx.blurOverlap === v.blurOverlap && fx.blurType === v.blurType;
+  });
+  const blurNote = !blurOn ? "Pick a starting point, then adjust the sliders. Rendering time grows with the blur frames." : activeBlur ? activeBlur.note : "Your own settings.";
+  const depthNote = fx.depth ? DEPTH_SUGGESTIONS.find((d) => d.focus === fx.depthFocus && d.range === fx.depthRange)?.note : undefined;
   const perMinute = capture ? estimateBytesPerSecond(capture, fps, fx.depth) * 60 : 0;
   const needed = capture ? (estimateBytesPerSecond(capture, fps, fx.depth) * totalMs) / 1000 : 0;
   // Encoding while recording keeps only the encoded file, a small fraction of the capture.
@@ -187,12 +194,36 @@ export function ClipsView() {
           )}
 
           <h4>Motion blur</h4>
+          <div className="suggestions">
+            <span className="field-label">Suggestions for {fps} fps <small className="muted">blur frames / overlap</small></span>
+            <div className="chips" role="group" aria-label="Motion blur suggestions">
+              <button type="button" className={"chip" + (!blurOn ? " is-active" : "")} onClick={() => setFx({ blurFrames: 0, blurOverlap: 0 })} title="No motion blur: every frame is one sharp render.">Off</button>
+              {BLUR_SUGGESTIONS.map((sg) => {
+                const v = suggestedBlur(sg, fps);
+                const on = blurOn && fx.blurFrames === v.blurFrames && fx.blurOverlap === v.blurOverlap && fx.blurType === v.blurType;
+                return (
+                  <button key={sg.id} type="button" className={"chip" + (on ? " is-active" : "")} onClick={() => setFx(v)} title={`${sg.note} ${v.blurFrames} frames, overlap ${v.blurOverlap}, ${v.blurType}.`}>
+                    {sg.label} <small>{v.blurFrames}/{v.blurOverlap}</small>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="muted small">{blurNote}</p>
+          </div>
           <Field label="Blur frames" hint={blurOn ? `${fx.blurFrames} sub-frames blended into each frame: WolfcamQL renders ${(fps * fx.blurFrames).toLocaleString()} frames per second of video, so rendering takes about ${fx.blurFrames}× as long.` : "Off. 2 or more blends that many sub-frames into each frame of video."}>
             <Slider label="Blur frames" value={fx.blurFrames} min={0} max={BLUR_MAX} onChange={(v) => setFx({ blurFrames: v })} />
           </Field>
+          <p className="slider-tip">
+            Suggested at {fps} fps: {framesFor("subtle")} light, {framesFor("smooth")} smooth, {framesFor("cinematic")} strong. Aim for 600–1000 sub-frames per second; fewer shows fast movement as separate copies.
+          </p>
           <Field label="Blur overlap" hint={blurOn ? "Sub-frames of the neighbouring frames blended in as well, for a longer, smoother smear. Costs no extra rendering." : "Used with motion blur."}>
             <Slider label="Blur overlap" value={fx.blurOverlap} min={0} max={BLUR_MAX} disabled={!blurOn} onChange={(v) => setFx({ blurOverlap: v })} />
           </Field>
+          <p className="slider-tip">
+            {blurOn
+              ? <>Suggested: 0 for a crisp, camera-like look; {Math.round(fx.blurFrames / 2)} (half the blur frames) for a smoother one with gaussian; {fx.blurFrames} (equal to the blur frames) for long trails in slow motion.</>
+              : "Suggested: 0, or about half the blur frames for a smoother look."}
+          </p>
           <div className={"field" + (blurOn ? "" : " is-disabled")}>
             <span className="field-label">Blur type</span>
             <div className="radio-row" role="radiogroup" aria-label="Blur type">
@@ -202,17 +233,28 @@ export function ClipsView() {
                 </label>
               ))}
             </div>
+            <span className="field-hint">{BLUR_TYPES.find(([v]) => v === fx.blurType)?.[2]}</span>
           </div>
 
           <h4>Depth of field</h4>
           <Toggle checked={fx.depth} onChange={(v) => setFx({ depth: v })} label="Also record a depth video" />
           <p className="muted small">
-            A second, greyscale video for depth of field in an editor: black at the focal point minus the range and nearer, mid grey at the focal point, white at the focal point plus the range and beyond. Distances are in game units.
+            A second, greyscale video for depth of field in an editor: black at the focal point minus the range and nearer, mid grey at the focal point, white at the focal point plus the range and beyond. Distances are in game units; a player is 56 tall.
           </p>
-          <Field label="Focal point">
+          <div className={"suggestions" + (fx.depth ? "" : " is-disabled")}>
+            <div className="chips" role="group" aria-label="Depth of field suggestions">
+              {DEPTH_SUGGESTIONS.map((d) => (
+                <button key={d.id} type="button" disabled={!fx.depth} className={"chip" + (fx.depth && fx.depthFocus === d.focus && fx.depthRange === d.range ? " is-active" : "")} onClick={() => setFx({ depthFocus: d.focus, depthRange: d.range })} title={d.note}>
+                  {d.label} <small>{d.focus}/{d.range}</small>
+                </button>
+              ))}
+            </div>
+            {depthNote && <p className="muted small">{depthNote}</p>}
+          </div>
+          <Field label="Focal point" hint="Distance that is in focus. Suggested: 250 close up, 600 for a room, 1200 for open areas.">
             <Slider label="Focal point" value={fx.depthFocus} min={0} max={DEPTH_MAX} step={50} disabled={!fx.depth} onChange={(v) => setFx({ depthFocus: v })} />
           </Field>
-          <Field label="Range">
+          <Field label="Range" hint="How quickly things leave focus either side. Suggested: about the focal point, or less for a shallower look.">
             <Slider label="Range" value={fx.depthRange} min={50} max={DEPTH_MAX} step={50} disabled={!fx.depth} onChange={(v) => setFx({ depthRange: v })} />
           </Field>
 

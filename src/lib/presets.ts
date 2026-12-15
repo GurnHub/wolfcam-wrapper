@@ -50,6 +50,47 @@ export const defaultRenderEffects: RenderEffects = { blurFrames: 0, blurOverlap:
 export const BLUR_MAX = 32;
 export const DEPTH_MAX = 2000;
 
+/**
+ * Starting points for motion blur. Smooth blur needs enough sub-frames per
+ * second that fast movement (rails, rockets, flicks) blends instead of showing
+ * as separate copies, so the frame count follows the video's frame rate:
+ * `rate` is the sub-frames rendered per second of video, roughly. The engine
+ * weights every sub-frame in frames + overlap (tr_mme_common.c, blurCreate):
+ * gaussian spans ±3 standard deviations, so its first and last sub-frames
+ * count little; triangle rises and falls linearly; median gives them all the
+ * same weight, like a film camera's open shutter.
+ */
+export interface BlurSuggestion {
+  id: string;
+  label: string;
+  note: string;
+  rate: number;
+  /** Overlap as a share of the blur frames. */
+  overlap: number;
+  type: BlurType;
+}
+
+export const BLUR_SUGGESTIONS: BlurSuggestion[] = [
+  { id: "subtle", label: "Subtle", rate: 300, overlap: 0, type: "gaussian", note: "Takes the edge off fast turns; the picture stays sharp. Quickest to render." },
+  { id: "smooth", label: "Smooth", rate: 600, overlap: 0.5, type: "gaussian", note: "A natural look for most frag clips. Overlap makes up for gaussian's light edges." },
+  { id: "cinematic", label: "Cinematic", rate: 960, overlap: 0, type: "median", note: "Every sub-frame counts the same, like a film camera's shutter: a strong, even smear." },
+  { id: "trails", label: "Long trails", rate: 960, overlap: 1, type: "triangle", note: "Smear reaches into the next frame. Suits slow motion and stylised edits; too much for normal speed." },
+];
+
+/** Blur frames for a suggestion at a frame rate: at least 2, at most BLUR_MAX. */
+export function suggestedBlur(s: BlurSuggestion, fps: number): Pick<RenderEffects, "blurFrames" | "blurOverlap" | "blurType"> {
+  const frames = Math.max(2, Math.min(BLUR_MAX, Math.round(s.rate / Math.max(1, fps))));
+  return { blurFrames: frames, blurOverlap: Math.min(BLUR_MAX, Math.round(frames * s.overlap)), blurType: s.type };
+}
+
+/** Suggested depth-of-field settings, in game units (a player is 56 units tall; a corridor is about 128 wide). */
+export const DEPTH_SUGGESTIONS: { id: string; label: string; focus: number; range: number; note: string }[] = [
+  { id: "close", label: "Close fight", focus: 250, range: 250, note: "Sharp a few steps ahead; the room behind falls away. For rail and shotgun duels at close range." },
+  { id: "mid", label: "Mid range", focus: 600, range: 500, note: "Sharp across a typical room. A safe default for most clips." },
+  { id: "far", label: "Long range", focus: 1200, range: 800, note: "Sharp at the far end of large rooms and open areas; only the weapon and near walls blur." },
+  { id: "ramp", label: "Full ramp", focus: 1000, range: 1000, note: "Black at the camera to white 2000 units away: pick the focus later in the editor." },
+];
+
 export interface EncodePreset {
   id: string;
   name: string;

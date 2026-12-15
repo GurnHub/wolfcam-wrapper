@@ -37,6 +37,7 @@ Screenshots show the built-in sample data.
 - Clip list with editable name, start/end and point of view, a per-clip speed for slow motion, and per-clip extra commands.
 - Capture presets: 720p30 and 60; 1080p, 1440p and 2160p at 30, 60 and 120 fps or a frame rate of your choice. All record lossless HuffYUV AVI with sound; duplicate one to change the size, frame rate, codec (MJPEG, uncompressed) or record image sequences, or to add cvars.
 - Motion blur and depth of field with Wolf Whisperer's sliders, for any preset: blur frames (sub-frames blended into each frame, 0–32), blur overlap (0–32), blur type (Gaussian, triangle, median), and a separate depth video with focal point and range for depth of field in an editor.
+- Suggested settings worked out for the frame rate: one click for Subtle, Smooth, Cinematic or Long trails motion blur (for example 10 frames with overlap 5 at 60 fps), suggested values under each slider, what each blur type looks like, and depth-of-field starting points (close fight, mid range, long range, full ramp).
 - Unattended batch render: WolfcamQL is started once per clip, records exactly the clip and quits.
 - Optional ffmpeg encode per clip: H.264, H.264 for YouTube, H.265, ProRes 422 HQ, DNxHR HQ, FFV1, or your own arguments. Progress per clip, cancel at any time.
 - Encode while recording: WolfcamQL streams the capture straight into ffmpeg, so no large AVI is written first.
@@ -46,7 +47,7 @@ Screenshots show the built-in sample data.
 **Config**
 - Profiles made of typed settings, about 200 of WolfcamQL's documented ones: view, demo playback (smoothing, sound and animations at slow motion, seeking), HUD, frag messages, players (models, colours, markers, wall hack), effects (rails, lightning, shotgun, marks, dust), overlays, graphics (sky, fog, weather, teleporter flash), audio (announcer, beeps), plus free-form extra commands. The profile in use is applied each time a demo is opened or a clip rendered.
 - Built-in profiles: **Viewing** (sets nothing: your own WolfcamQL config as it is), **WolfcamQL defaults** (every setting in the editor at WolfcamQL's own default, as on a fresh install), **Movie (clean)** and **Movie (with HUD)**.
-- HUD chooser: Quake Live HUD, compact HUD, Quake 3 HUD, or a custom `.menu` file. Position of the watched player's name.
+- HUD chooser: Quake Live HUD, compact HUD, Quake 3 HUD, or a custom `.menu` file. Position of the watched player's name, and whether it reads "Following Player Name" or just "Player Name" (`wolfcam_drawFollowingOnlyName`).
 - Frag message editor with the token reference (`%v`, `%k`, `%i` ...), position, scale, colour and display time.
 - Settings the engine only applies after `vid_restart` are marked; opening a demo or rendering does the restart when needed.
 - A profile only sets what you tell it to; everything else stays as it is in your own WolfcamQL config. The one exception is the demo taker's field of view (`cg_useDemoFov`), which is set to "ignore" unless a profile chooses otherwise, so the free camera does not zoom with the player.
@@ -54,7 +55,8 @@ Screenshots show the built-in sample data.
 - Your own WolfcamQL config stays unchanged by default: WolfcamQL is started with `com_autoWriteConfig 0`, so the profile and key map only apply while Wolfcam Wrapper has it open (Settings → "Keep my WolfcamQL config unchanged"; changes made inside WolfcamQL then are not saved either, unless you type `writeconfig q3config.cfg`).
 
 **Keys**
-- Shows every WolfcamQL key bind as an action with its keys: playback, speed, view, free camera movement, camera points, recording and loop, plus binds to any other console command.
+- A keyboard and mouse showing what every key does, coloured by kind of action. Click a key to pick its action from the list or type any console command, or unbind it. Search and the colour key pick out matching keys.
+- A list view of every WolfcamQL key bind as an action with its keys: playback, speed, view, free camera movement, camera points, recording and loop, plus binds to any other console command.
 - Assign a key by pressing it (keyboard, mouse buttons and wheel) or by choosing it from a list; a key that is already taken is shown with what it currently does.
 - Layouts: the Wolfcam Wrapper layout (Space to pause, arrows and wheel to seek, number keys for speed, WASD free camera, camera tools on V / U / O / P / brackets), WolfcamQL's own defaults, or the binds imported from your WolfcamQL config.
 - Off until you switch on "Use these keys in WolfcamQL". From then on this list is set each time a demo is opened. The binds WolfcamQL had before are kept and can be loaded again.

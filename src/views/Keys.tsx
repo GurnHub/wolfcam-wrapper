@@ -1,8 +1,9 @@
-import { Download, Plus, RotateCcw, Search, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { Download, Keyboard as KeyboardIcon, List, Plus, RotateCcw, Search, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Keyboard } from "../components/Keyboard";
 import { Button, Modal, Toggle } from "../components/ui";
 import {
-  ALL_KEYS, customBinds, KEY_GROUPS, keyFromCode, keyFromMouseButton, keysFor, prettyKey, sameBinds, WOLFCAM_DEFAULTS, WRAPPER_LAYOUT,
+  ALL_KEYS, customBinds, findAction, KEY_GROUPS, keyFromCode, keyFromMouseButton, keysFor, prettyKey, sameBinds, WOLFCAM_DEFAULTS, WRAPPER_LAYOUT,
   type BindMap,
 } from "../lib/keys";
 import { useStore } from "../lib/store";
@@ -99,11 +100,118 @@ function CaptureDialog({ target, binds, onPick, onClose }: { target: Target; bin
   );
 }
 
+/** Chooses what one key does: an action from the catalogue or any console command. */
+function BindPicker({ keyName, binds, onSet, onClose }: { keyName: string; binds: BindMap; onSet: (command: string | null) => void; onClose: () => void }) {
+  const current = binds[keyName];
+  const [query, setQuery] = useState("");
+  const [choice, setChoice] = useState(current ?? "");
+  const [custom, setCustom] = useState(current && !findAction(current) ? current : "");
+  const q = query.trim().toLowerCase();
+  const groups = KEY_GROUPS.map((g) => ({
+    ...g,
+    actions: g.actions.filter((x) => !q || g.title.toLowerCase().includes(q) || x.label.toLowerCase().includes(q) || x.command.toLowerCase().includes(q)),
+  })).filter((g) => g.actions.length);
+  const chosen = choice.trim();
+  const ok = !!chosen && chosen.toLowerCase() !== (current ?? "").toLowerCase();
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Start with the key's current action in view.
+    listRef.current?.querySelector(".is-selected")?.scrollIntoView({ block: "center" });
+  }, []);
+
+  return (
+    <Modal
+      title={`What ${prettyKey(keyName)} does`}
+      onClose={onClose}
+      wide
+      footer={
+        <>
+          {current && <Button onClick={() => onSet(null)} title="Leave this key without a bind">Unbind</Button>}
+          <span className="spacer" />
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" disabled={!ok} onClick={() => onSet(chosen)}>Assign</Button>
+        </>
+      }
+    >
+      <div className="picker-head">
+        <KeyCap k={keyName} />
+        <span className="muted">{current ? <>Now: <b>{describe(current)}</b>{findAction(current) ? <> <code>{current}</code></> : null}</> : "Not bound"}</span>
+      </div>
+      <div className="search picker-search">
+        <Search size={14} />
+        <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find an action…" spellCheck={false} aria-label="Find an action" />
+      </div>
+      <div className="picker-list" role="listbox" aria-label="Actions" ref={listRef}>
+        {groups.map((g) => (
+          <div key={g.id} className={`picker-group kg-${g.id}`}>
+            <div className="picker-group-title"><i /> {g.title}</div>
+            {g.actions.map((x) => {
+              const others = keysFor(binds, x.command).filter((k) => k !== keyName);
+              const on = chosen.toLowerCase() === x.command.toLowerCase();
+              return (
+                <button
+                  key={x.command}
+                  type="button"
+                  role="option"
+                  aria-selected={on}
+                  className={"picker-item" + (on ? " is-selected" : "")}
+                  onClick={() => setChoice(x.command)}
+                  onDoubleClick={() => x.command.toLowerCase() !== (current ?? "").toLowerCase() && onSet(x.command)}
+                  title={x.help ?? x.command}
+                >
+                  <span className="picker-label">{x.label}</span>
+                  <code>{x.command}</code>
+                  <span className="picker-keys">{others.map((k) => <KeyCap key={k} k={k} />)}</span>
+                </button>
+              );
+            })}
+          </div>
+        ))}
+        {groups.length === 0 && <p className="muted small pad-row">No action matches. Type a console command below instead.</p>}
+      </div>
+      <label className="field">
+        <span className="field-label">Or a console command</span>
+        <input
+          value={custom}
+          onChange={(e) => {
+            setCustom(e.target.value);
+            setChoice(e.target.value);
+          }}
+          onFocus={() => custom.trim() && setChoice(custom)}
+          placeholder="exec mymovie.cfg"
+          spellCheck={false}
+        />
+        <span className="field-hint">Several commands can be separated with semicolons. Quotes are not possible inside a bind.</span>
+      </label>
+      {keyName === "ESCAPE" && <p className="notice">WolfcamQL always opens its menu with Esc, whatever it is bound to.</p>}
+    </Modal>
+  );
+}
+
+const VIEW_KEY = "wolfcam-wrapper-keys-view";
+function savedView(): "keyboard" | "list" {
+  try {
+    return localStorage.getItem(VIEW_KEY) === "list" ? "list" : "keyboard";
+  } catch {
+    return "keyboard";
+  }
+}
+
 export function KeysView() {
   const keys = useStore((s) => s.keys);
   const { setBinds, setKeysEnabled, readEngineBinds, toast } = useStore.getState();
   const [query, setQuery] = useState("");
   const [target, setTarget] = useState<Target | null>(null);
+  const [picking, setPicking] = useState<string | null>(null);
+  const [view, setViewState] = useState(savedView);
+  const setView = (v: "keyboard" | "list") => {
+    setViewState(v);
+    try {
+      localStorage.setItem(VIEW_KEY, v);
+    } catch {
+      /* the choice is only remembered for convenience */
+    }
+  };
   const binds = keys.binds;
 
   const groups = useMemo(() => {
@@ -170,6 +278,14 @@ export function KeysView() {
         )}
         <span className="spacer" />
         <span className="muted small">{count} key{count === 1 ? "" : "s"} bound</span>
+        <div className="segmented" role="radiogroup" aria-label="Show keys as">
+          <button type="button" role="radio" aria-checked={view === "keyboard"} className={view === "keyboard" ? "is-active" : ""} onClick={() => setView("keyboard")} title="Show the binds on a keyboard">
+            <KeyboardIcon size={14} /> Keyboard
+          </button>
+          <button type="button" role="radio" aria-checked={view === "list"} className={view === "list" ? "is-active" : ""} onClick={() => setView("list")} title="Show the binds as a list of actions">
+            <List size={14} /> List
+          </button>
+        </div>
       </div>
 
       <div className="keys-scroll">
@@ -183,7 +299,9 @@ export function KeysView() {
           </p>
         )}
 
-        {groups.map((g) => (
+        {view === "keyboard" && <Keyboard binds={binds} query={query} selected={picking} onPick={setPicking} />}
+
+        {view === "list" && groups.map((g) => (
           <fieldset key={g.id} className="cvar-group key-group">
             <legend>{g.title}</legend>
             {g.actions.map((x) => {
@@ -207,7 +325,7 @@ export function KeysView() {
           </fieldset>
         ))}
 
-        <fieldset className="cvar-group key-group">
+        {view === "list" && <fieldset className="cvar-group key-group">
           <legend>Other binds</legend>
           {custom.length === 0 && <p className="muted small pad-row">Keys bound to any other console command appear here.</p>}
           {custom.map(([k, c]) => (
@@ -232,9 +350,23 @@ export function KeysView() {
           <div className="btn-row">
             <Button small onClick={() => setTarget({ command: null, label: "" })}><Plus size={13} /> Bind a key to a command</Button>
           </div>
-        </fieldset>
+        </fieldset>}
       </div>
 
+      {picking && (
+        <BindPicker
+          keyName={picking}
+          binds={binds}
+          onClose={() => setPicking(null)}
+          onSet={(command) => {
+            const next = { ...binds };
+            if (command === null) delete next[picking];
+            else next[picking] = command.replace(/"/g, "");
+            setBinds(next);
+            setPicking(null);
+          }}
+        />
+      )}
       {target && (
         <CaptureDialog
           target={target}

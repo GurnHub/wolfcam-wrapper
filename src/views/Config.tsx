@@ -2,7 +2,7 @@ import { Copy, Download, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Button, Field, Toggle } from "../components/ui";
 import { backend, invoke, type GameFile } from "../lib/backend";
-import { CVAR_GROUPS, NAME_POSITIONS, namePositionValues, needsRestart, toCss, toEngine, type CvarDef } from "../lib/cvars";
+import { CVAR_GROUPS, NAME_POSITIONS, NAME_TEXT_CVAR, namePositionValues, needsRestart, toCss, toEngine, type CvarDef } from "../lib/cvars";
 import { uid } from "../lib/format";
 import { defaultProfiles, profileParts, useStore, type Profile } from "../lib/store";
 
@@ -148,6 +148,37 @@ function NameChooser({ profile, onChange }: { profile: Profile; onChange: (value
   );
 }
 
+/** "Following Player" or just "Player" for the watched player's name. */
+function NameTextChooser({ profile, onChange }: { profile: Profile; onChange: (values: Record<string, string>) => void }) {
+  const v = profile.values[NAME_TEXT_CVAR];
+  const current = v === undefined ? "unset" : v === "0" ? "following" : "name";
+  const choose = (id: string) => {
+    const values = { ...profile.values };
+    if (id === "unset") delete values[NAME_TEXT_CVAR];
+    else values[NAME_TEXT_CVAR] = id === "name" ? "1" : "0";
+    onChange(values);
+  };
+  return (
+    <div className={"cvar" + (current !== "unset" ? " is-set" : "")}>
+      <div className="cvar-label">
+        <span>Name text</span>
+        <small>
+          <code>{NAME_TEXT_CVAR}</code> · Clips follow a player, so WolfcamQL shows "Following" before the name. "Player Name" shows only the name, as in the demo
+          taker's own view. A HUD file with its own "Following - <i>name</i>" line keeps that line.
+        </small>
+      </div>
+      <div className="chips" role="radiogroup" aria-label="Name text">
+        {([["unset", "Not set"], ["following", "Following Player Name"], ["name", "Player Name"]] as const).map(([id, label]) => (
+          <button key={id} type="button" role="radio" aria-checked={current === id} className={"chip" + (current === id ? " is-active" : "")} onClick={() => choose(id)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <span />
+    </div>
+  );
+}
+
 export function ConfigView() {
   const profiles = useStore((s) => s.profiles);
   const settings = useStore((s) => s.settings);
@@ -172,7 +203,7 @@ export function ConfigView() {
       items: g.items.filter(
         (i) => (!q || g.title.toLowerCase().includes(q) || i.label.toLowerCase().includes(q) || i.name.toLowerCase().includes(q)) && (!onlySet || i.name in profile.values),
       ),
-    })).filter((g) => g.items.length);
+    })).filter((g) => g.items.length || (g.id === "hud" && onlySet && !q && ("cg_drawFollowing" in profile.values || NAME_TEXT_CVAR in profile.values)));
   }, [query, onlySet, profile]);
 
   const exportCfg = async () => {
@@ -315,6 +346,9 @@ export function ConfigView() {
               {g.id === "hud" && !query && <HudChooser profile={profile} onChange={(values) => patch({ values })} />}
               {g.id === "hud" && (!onlySet || "cg_drawFollowing" in profile.values) && (!query || "watched player's name position following".includes(query.trim().toLowerCase())) && (
                 <NameChooser profile={profile} onChange={(values) => patch({ values })} />
+              )}
+              {g.id === "hud" && (!onlySet || NAME_TEXT_CVAR in profile.values) && (!query || "watched player's name text following only name".includes(query.trim().toLowerCase())) && (
+                <NameTextChooser profile={profile} onChange={(values) => patch({ values })} />
               )}
               {g.items.filter((def) => g.id !== "hud" || query || (def.name !== "cg_hudFiles" && def.name !== "cg_qlhud")).map((def) => {
                 const isSet = def.name in profile.values;
